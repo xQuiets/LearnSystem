@@ -268,6 +268,11 @@ public partial class AppDbContext : DbContext
                 .HasMaxLength(64)
                 .HasComment("Хеш пароля (SHA256)")
                 .HasColumnName("password_hash");
+            entity.Property(e => e.Role)
+                .HasDefaultValueSql("'user'")
+                .HasComment("Роль пользователя")
+                .HasColumnType("enum('admin','user')")
+                .HasColumnName("role");
         });
 
         OnModelCreatingPartial(modelBuilder);

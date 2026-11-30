@@ -1,0 +1,17 @@
+﻿@page "/admin"
+@rendermode InteractiveServer
+@using LearnSystem.Services
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<h3>Панель администратора</h3>
+
+<button class="btn btn-danger" @onclick="Logout">Выйти</button>
+
+@code {
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        Navigation.NavigateTo("/login");
+    }
+}

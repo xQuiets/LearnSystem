@@ -33,6 +33,11 @@ public partial class UserSystem
     /// </summary>
     public string LastName { get; set; } = null!;
 
+    /// <summary>
+    /// Роль пользователя
+    /// </summary>
+    public string Role { get; set; } = null!;
+
     public virtual ICollection<Exam> Exams { get; set; } = new List<Exam>();
 
     public virtual ICollection<UserProgress> UserProgresses { get; set; } = new List<UserProgress>();
