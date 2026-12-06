@@ -1,0 +1,82 @@
+﻿<h3>Registor</h3>
+
+@code {
+
+}
+@page "/register"
+@rendermode InteractiveServer
+@using LearnSystem.Services
+@inject RegisterService RegisterService
+@inject NavigationManager Navigation
+
+<h3>Регистрация</h3>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<div class="mb-3">
+    <label class="form-label">Логин</label>
+    <input type="text" class="form-control" @bind="login" />
+</div>
+<div class="mb-3">
+    <label class="form-label">Пароль</label>
+    <input type="password" class="form-control" @bind="password" />
+</div>
+<div class="mb-3">
+    <label class="form-label">Имя</label>
+    <input type="text" class="form-control" @bind="firstName" />
+</div>
+<div class="mb-3">
+    <label class="form-label">Фамилия</label>
+    <input type="text" class="form-control" @bind="lastName" />
+</div>
+
+<button class="btn btn-success" @onclick="HandleRegister">Зарегистрироваться</button>
+<button class="btn btn-link" @onclick="GoToLogin">Уже есть аккаунт? Войти</button>
+
+@code {
+    private string login = "";
+    private string password = "";
+    private string firstName = "";
+    private string lastName = "";
+    private string? errorMessage;
+
+    private async Task HandleRegister()
+    {
+        errorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password) ||
+            string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(lastName))
+        {
+            errorMessage = "Заполните все поля";
+            return;
+        }
+
+        try
+        {
+            // Вызываем наш сервис
+            var error = await RegisterService.RegisterUserAsync(login, password, firstName, lastName);
+
+            if (error == null)
+            {
+                // Если ошибки нет, перенаправляем на страницу входа
+                Navigation.NavigateTo("/login");
+            }
+            else
+            {
+                errorMessage = error;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Ошибка при регистрации: {ex.Message}";
+        }
+    }
+
+    private void GoToLogin()
+    {
+        Navigation.NavigateTo("/login");
+    }
+}
