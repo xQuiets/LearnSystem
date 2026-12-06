@@ -1,0 +1,15 @@
+﻿@page "/"
+@layout MainLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using LearnSystem.Services
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<div style="max-width: 800px; margin: 0 auto; padding-top: 40px;">
+    <h1 style="font-size: 2.5rem; color: #fff; margin-bottom: 10px;">Главная</h1>
+    <p style="color: #888; margin-bottom: 30px;">Добро пожаловать в систему адаптивного обучения.</p>
+</div>
+
+@code {
+    // Здесь позже будет логика загрузки реального прогресса
+}

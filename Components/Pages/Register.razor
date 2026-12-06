@@ -1,36 +1,47 @@
 ﻿@page "/register"
+@layout EmptyLayout
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @using LearnSystem.Services
 @using System.Text.RegularExpressions
 @inject RegisterService RegisterService
 @inject NavigationManager Navigation
 
-<h3>Регистрация</h3>
+<div style="display: flex; justify-content: center; align-items: center; min-height: 100vh;">
+    <div style="width: 100%; max-width: 380px; padding: 40px; background-color: #141414; border: 1px solid #333; border-radius: 8px;">
+        <h3 style="text-align: center; margin-bottom: 30px; color: #ffcc00;">РЕГИСТРАЦИЯ</h3>
 
-@if (errorMessage != null)
-{
-    <div class="alert alert-danger">@errorMessage</div>
-}
+        @if (errorMessage != null)
+        {
+            <div class="alert alert-danger mb-3">@errorMessage</div>
+        }
 
-<div class="mb-3">
-    <label class="form-label">Логин</label>
-    <input type="text" class="form-control" @bind="login" />
-</div>
-<div class="mb-3">
-    <label class="form-label">Пароль</label>
-    <input type="password" class="form-control" @bind="password" />
-</div>
-<div class="mb-3">
-    <label class="form-label">Имя</label>
-    <input type="text" class="form-control" @bind="firstName" />
-</div>
-<div class="mb-3">
-    <label class="form-label">Фамилия</label>
-    <input type="text" class="form-control" @bind="lastName" />
-</div>
+        <div class="mb-3">
+            <label class="form-label">Логин</label>
+            <input type="text" class="form-control" @bind="login" />
+        </div>
 
-<button class="btn btn-success" @onclick="HandleRegister">Зарегистрироваться</button>
-<button class="btn btn-link" @onclick="GoToLogin">Уже есть аккаунт? Войти</button>
+        <div class="mb-3">
+            <label class="form-label">Пароль</label>
+            <input type="password" class="form-control" @bind="password" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Имя</label>
+            <input type="text" class="form-control" @bind="firstName" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Фамилия</label>
+            <input type="text" class="form-control" @bind="lastName" />
+        </div>
+
+        <button class="btn btn-success w-100 mt-3" @onclick="HandleRegister">Зарегистрироваться</button>
+
+        <div class="text-center mt-3">
+            <a href="/login" class="btn btn-link">Уже есть аккаунт? Войти</a>
+        </div>
+    </div>
+</div>
 
 @code {
     private string login = "";
@@ -62,14 +73,12 @@
             return;
         }
 
-        // Проверка имени (только буквы, пробелы и дефисы)
         if (!Regex.IsMatch(firstName, @"^[a-zA-Zа-яА-Я\s\-]+$"))
         {
             errorMessage = "Имя должно содержать только буквы";
             return;
         }
 
-        // Проверка фамилии (только буквы, пробелы и дефисы)
         if (!Regex.IsMatch(lastName, @"^[a-zA-Zа-яА-Я\s\-]+$"))
         {
             errorMessage = "Фамилия должна содержать только буквы";

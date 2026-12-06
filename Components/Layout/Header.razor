@@ -1,0 +1,55 @@
+﻿@using LearnSystem.Services
+@inject NavigationManager Navigation
+@inject AuthService AuthService
+
+<header class="header-container">
+    <div style="position: relative;">
+        <button class="dropdown-button" @onclick="ToggleMenu">
+            @(string.IsNullOrEmpty(SelectedDiscipline) ? "Выбрать дисциплину ▼" : SelectedDiscipline + " ▼")
+        </button>
+
+        @if (isMenuOpen)
+        {
+            <ul class="dropdown-menu-custom">
+                <li><a class="dropdown-item-custom" @onclick="SelectElectro">Электробезопасность</a></li>
+                <li><a class="dropdown-item-custom" @onclick="SelectLabor">Охрана труда</a></li>
+                <li><a class="dropdown-item-custom" @onclick="SelectFire">Пожарная безопасность</a></li>
+            </ul>
+        }
+    </div>
+
+    <nav class="header-nav">
+        <a href="/learning">Обучение</a>
+        <a href="/exam">Экзамен</a>
+        <a href="/rules">Правила</a>
+        <a href="/settings">Настройки</a>
+    </nav>
+</header>
+
+@code {
+    private string? SelectedDiscipline;
+    private bool isMenuOpen = false;
+
+    private void ToggleMenu()
+    {
+        isMenuOpen = !isMenuOpen;
+    }
+
+    private void SelectElectro()
+    {
+        SelectedDiscipline = "Электробезопасность";
+        isMenuOpen = false;
+    }
+
+    private void SelectLabor()
+    {
+        SelectedDiscipline = "Охрана труда";
+        isMenuOpen = false;
+    }
+
+    private void SelectFire()
+    {
+        SelectedDiscipline = "Пожарная безопасность";
+        isMenuOpen = false;
+    }
+}
