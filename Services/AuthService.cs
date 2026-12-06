@@ -40,6 +40,11 @@ namespace LearnSystem.Services
             }
             return null;
         }
+        public async Task<UserSystem?> GetCurrentUserAsync()
+        {
+            var result = await _localStorage.GetAsync<UserSystem>("CurrentUser");
+            return result.Success ? result.Value : null;
+        }
 
         public async Task LogoutAsync()
         {

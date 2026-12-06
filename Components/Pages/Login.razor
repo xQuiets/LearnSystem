@@ -1,5 +1,5 @@
 ﻿@page "/login"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
 @using LearnSystem.Services
 @inject AuthService AuthService
 @inject NavigationManager Navigation
@@ -28,6 +28,19 @@
     private string login = "";
     private string password = "";
     private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Если пользователь уже вошел, нечего ему тут делать
+        var user = await AuthService.GetCurrentUserAsync();
+        if (user != null)
+        {
+            if (user.Role == "admin")
+                Navigation.NavigateTo("/admin");
+            else
+                Navigation.NavigateTo("/");
+        }
+    }
 
     private async Task HandleLogin()
     {

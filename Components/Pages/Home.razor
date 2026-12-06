@@ -1,7 +1,30 @@
 ﻿@page "/"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using LearnSystem.Services
+@inject AuthService AuthService
+@inject NavigationManager Navigation
 
-<PageTitle>Home</PageTitle>
+<h1>Главная страница</h1>
+<p>Добро пожаловать в систему обучения!</p>
 
-<h1>Hello, world!</h1>
+<button class="btn btn-danger" @onclick="Logout">Выйти</button>
 
-Welcome to your new app.
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        // Проверяем, есть ли пользователь в LocalStorage
+        var user = await AuthService.GetCurrentUserAsync();
+
+        if (user == null)
+        {
+            // Если нет — кидаем на логин
+            Navigation.NavigateTo("/login");
+        }
+    }
+
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        Navigation.NavigateTo("/login");
+    }
+}
