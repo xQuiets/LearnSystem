@@ -1,11 +1,7 @@
-﻿<h3>Registor</h3>
-
-@code {
-
-}
-@page "/register"
+﻿@page "/register"
 @rendermode InteractiveServer
 @using LearnSystem.Services
+@using System.Text.RegularExpressions
 @inject RegisterService RegisterService
 @inject NavigationManager Navigation
 
@@ -54,14 +50,38 @@
             return;
         }
 
+        if (login.Length < 3)
+        {
+            errorMessage = "Логин должен содержать минимум 3 символа";
+            return;
+        }
+
+        if (password.Length < 6)
+        {
+            errorMessage = "Пароль должен содержать минимум 6 символов";
+            return;
+        }
+
+        // Проверка имени (только буквы, пробелы и дефисы)
+        if (!Regex.IsMatch(firstName, @"^[a-zA-Zа-яА-Я\s\-]+$"))
+        {
+            errorMessage = "Имя должно содержать только буквы";
+            return;
+        }
+
+        // Проверка фамилии (только буквы, пробелы и дефисы)
+        if (!Regex.IsMatch(lastName, @"^[a-zA-Zа-яА-Я\s\-]+$"))
+        {
+            errorMessage = "Фамилия должна содержать только буквы";
+            return;
+        }
+
         try
         {
-            // Вызываем наш сервис
             var error = await RegisterService.RegisterUserAsync(login, password, firstName, lastName);
 
             if (error == null)
             {
-                // Если ошибки нет, перенаправляем на страницу входа
                 Navigation.NavigateTo("/login");
             }
             else
