@@ -1,5 +1,129 @@
 ﻿@page "/rules"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@using LearnSystem.Services
+@inject IWebHostEnvironment Env
+@inject DisciplineService DisciplineService
+@implements IDisposable
 
-<h1>Правила</h1>
-<p>Здесь будут правила и регламенты.</p>
+<h1 style="color: #fff; margin-bottom: 20px;">@title</h1>
+
+@if (chapters == null)
+{
+    <p style="color: #888;">Загрузка правил...</p>
+}
+else if (chapters.Count == 0)
+{
+    <p style="color: #888;">Для выбранной дисциплины правила пока не загружены.</p>
+}
+else
+{
+    @foreach (var chapter in chapters)
+    {
+        <div class="rules-chapter">
+            <div class="rules-chapter-header" @onclick="() => ToggleChapter(chapter)">
+                <span class="rules-chapter-title">@chapter.Title</span>
+                <span class="rules-chapter-arrow">@(chapter.IsOpen ? "▲" : "▼")</span>
+            </div>
+            @if (chapter.IsOpen)
+            {
+                <div class="rules-chapter-body">
+                    @foreach (var item in chapter.Items)
+                    {
+                        <div class="rules-item">
+                            <strong>@item.Number.</strong> @item.Text
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private List<Chapter>? chapters;
+    private string title = "Правила";
+
+    protected override async Task OnInitializedAsync()
+    {
+        DisciplineService.OnChange += OnDisciplineChanged;
+        await LoadRulesAsync();
+    }
+
+    private void OnDisciplineChanged()
+    {
+        _ = LoadRulesAndRefreshAsync();
+    }
+
+    private async Task LoadRulesAndRefreshAsync()
+    {
+        await LoadRulesAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadRulesAsync()
+    {
+        var discipline = await DisciplineService.GetSelectedAsync();
+
+        string fileName = "fire_rules.json";
+        title = "Правила противопожарного режима";
+
+        if (discipline == "Электробезопасность")
+        {
+            fileName = "electro_rules.json";
+            title = "Правила по охране труда при эксплуатации электроустановок";
+        }
+        else if (discipline == "Основы охраны здоровья")
+        {
+            fileName = "medicine_rules.json";
+            title = "Основы охраны здоровья граждан";
+        }
+
+        var filePath = Path.Combine(Env.WebRootPath, "data", fileName);
+        if (File.Exists(filePath))
+        {
+            var json = await File.ReadAllTextAsync(filePath);
+            chapters = JsonSerializer.Deserialize<List<Chapter>>(json);
+            if (chapters != null)
+            {
+                foreach (var ch in chapters)
+                {
+                    ch.IsOpen = false;
+                }
+            }
+        }
+        else
+        {
+            chapters = new List<Chapter>();
+        }
+    }
+
+    private void ToggleChapter(Chapter chapter)
+    {
+        chapter.IsOpen = !chapter.IsOpen;
+    }
+
+    public void Dispose()
+    {
+        DisciplineService.OnChange -= OnDisciplineChanged;
+    }
+
+    public class Chapter
+    {
+        [JsonPropertyName("title")]
+        public string Title { get; set; } = "";
+        [JsonPropertyName("items")]
+        public List<RuleItem> Items { get; set; } = new();
+        [JsonIgnore]
+        public bool IsOpen { get; set; }
+    }
+
+    public class RuleItem
+    {
+        [JsonPropertyName("number")]
+        public string Number { get; set; } = "";
+        [JsonPropertyName("text")]
+        public string Text { get; set; } = "";
+    }
+}

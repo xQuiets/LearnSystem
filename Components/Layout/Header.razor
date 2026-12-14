@@ -1,6 +1,9 @@
 ﻿@using LearnSystem.Services
 @inject NavigationManager Navigation
 @inject AuthService AuthService
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inject ProtectedLocalStorage LocalStorage
+@inject DisciplineService DisciplineService
 
 <header class="header-container">
     <div style="position: relative;">
@@ -12,8 +15,8 @@
         {
             <ul class="dropdown-menu-custom">
                 <li><a class="dropdown-item-custom" @onclick="SelectElectro">Электробезопасность</a></li>
-                <li><a class="dropdown-item-custom" @onclick="SelectLabor">Охрана труда</a></li>
                 <li><a class="dropdown-item-custom" @onclick="SelectFire">Пожарная безопасность</a></li>
+                <li><a class="dropdown-item-custom" @onclick="SelectMedicine">Основы охраны здоровья</a></li>
             </ul>
         }
     </div>
@@ -30,26 +33,22 @@
     private string? SelectedDiscipline;
     private bool isMenuOpen = false;
 
-    private void ToggleMenu()
+    protected override async Task OnInitializedAsync()
     {
-        isMenuOpen = !isMenuOpen;
+        var result = await LocalStorage.GetAsync<string>("SelectedDiscipline");
+        SelectedDiscipline = await DisciplineService.GetSelectedAsync();
     }
 
-    private void SelectElectro()
+    private void ToggleMenu() => isMenuOpen = !isMenuOpen;
+
+    private async Task SelectDiscipline(string discipline)
     {
-        SelectedDiscipline = "Электробезопасность";
+        SelectedDiscipline = discipline;
         isMenuOpen = false;
+        await DisciplineService.SetSelectedAsync(discipline);
     }
 
-    private void SelectLabor()
-    {
-        SelectedDiscipline = "Охрана труда";
-        isMenuOpen = false;
-    }
-
-    private void SelectFire()
-    {
-        SelectedDiscipline = "Пожарная безопасность";
-        isMenuOpen = false;
-    }
+    private async Task SelectFire() => await SelectDiscipline("Пожарная безопасность");
+    private async Task SelectElectro() => await SelectDiscipline("Электробезопасность");
+    private async Task SelectMedicine() => await SelectDiscipline("Основы охраны здоровья");
 }

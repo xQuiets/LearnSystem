@@ -17,6 +17,8 @@ public partial class AppDbContext : DbContext
     {
     }
 
+    public virtual DbSet<Discipline> Disciplines { get; set; }
+
     public virtual DbSet<Exam> Exams { get; set; }
 
     public virtual DbSet<ExamQuestion> ExamQuestions { get; set; }
@@ -40,6 +42,23 @@ public partial class AppDbContext : DbContext
         modelBuilder
             .UseCollation("utf8mb4_unicode_ci")
             .HasCharSet("utf8mb4");
+
+        modelBuilder.Entity<Discipline>(entity =>
+        {
+            entity.HasKey(e => e.IdDiscipline).HasName("PRIMARY");
+
+            entity
+                .ToTable("discipline")
+                .UseCollation("utf8mb4_0900_ai_ci");
+
+            entity.Property(e => e.IdDiscipline).HasColumnName("idDiscipline");
+            entity.Property(e => e.DescriptionDiscipline)
+                .HasMaxLength(500)
+                .HasColumnName("descriptionDiscipline");
+            entity.Property(e => e.NameDiscipline)
+                .HasMaxLength(150)
+                .HasColumnName("nameDiscipline");
+        });
 
         modelBuilder.Entity<Exam>(entity =>
         {
@@ -185,6 +204,8 @@ public partial class AppDbContext : DbContext
                 .HasCharSet("utf8mb3")
                 .UseCollation("utf8mb3_general_ci");
 
+            entity.HasIndex(e => e.IdDiscipline, "fk_topic_discipline");
+
             entity.Property(e => e.IdTopic)
                 .HasComment("Идентификатор темы")
                 .HasColumnName("idTopic");
@@ -192,10 +213,16 @@ public partial class AppDbContext : DbContext
                 .HasMaxLength(300)
                 .HasComment("Описание темы")
                 .HasColumnName("descriptionTopic");
+            entity.Property(e => e.IdDiscipline).HasColumnName("idDiscipline");
             entity.Property(e => e.NameTopic)
                 .HasMaxLength(100)
                 .HasComment("Название темы")
                 .HasColumnName("nameTopic");
+
+            entity.HasOne(d => d.IdDisciplineNavigation).WithMany(p => p.Topics)
+                .HasForeignKey(d => d.IdDiscipline)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_topic_discipline");
         });
 
         modelBuilder.Entity<UserProgress>(entity =>

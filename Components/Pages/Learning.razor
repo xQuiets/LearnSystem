@@ -1,5 +1,168 @@
 ﻿@page "/learning"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using LearnSystem.Data
+@using LearnSystem.Models
+@using LearnSystem.Services
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> ContextFactory
+@inject NavigationManager Navigation
 
-<h1>Обучение</h1>
-<p>Здесь будет процесс тренировки.</p>
+@if (currentQuestion == null)
+{
+    <p>Загрузка...</p>
+}
+else
+{
+    <div class="learning-card">
+        <div class="learning-timer">@timeLeft</div>
+
+        <div class="learning-question">
+            @currentQuestion.TextQuestion
+        </div>
+
+        <div class="learning-options">
+            @foreach (var opt in currentOptions)
+            {
+                var letter = opt.OptionLetter;
+                var cssClass = "learning-option";
+                if (answered)
+                {
+                    if (letter == selectedOption && letter == currentQuestion.CorrectOption)
+                        cssClass += " correct-blink";
+                    else if (letter == selectedOption && letter != currentQuestion.CorrectOption)
+                        cssClass += " wrong-blink";
+                    else if (letter == currentQuestion.CorrectOption)
+                        cssClass += " correct";
+                }
+
+                <button class="@cssClass" @onclick="() => SelectOption(letter)" disabled="@answered">
+                    @letter. @opt.TextOption
+                </button>
+            }
+        </div>
+
+        @if (answered && selectedOption != null)
+        {
+            <div class="learning-feedback @(isCorrect ? "feedback-correct" : "feedback-wrong")">
+                @if (isCorrect)
+                {
+                    <div>Верно</div>
+                }
+                else
+                {
+                    <div>Неверно. Правильный ответ: @currentQuestion.CorrectOption</div>
+                }
+                <div class="learning-explanation">
+                    @currentQuestion.Explanation
+                </div>
+            </div>
+        }
+
+        @if (showHint)
+        {
+            <div class="learning-hint">
+                @currentQuestion.Explanation
+            </div>
+        }
+
+        <div class="learning-buttons">
+            <button class="btn btn-link" @onclick="PreviousQuestion" disabled="@(currentIndex == 0)">Назад</button>
+            <button class="btn btn-link" @onclick="ShowHint">Подсказка</button>
+            <button class="btn btn-success" @onclick="NextQuestion">
+                @(currentIndex < questions.Count - 1 ? "Следующий" : "Завершить")
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Question> questions = new();
+    private List<Option> currentOptions = new();
+    private int currentIndex = 0;
+    private Question? currentQuestion;
+    private string? selectedOption;
+    private bool answered = false;
+    private bool isCorrect = false;
+    private bool showHint = false;
+    private int timeLeft = 20;
+    private System.Threading.Timer? timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var context = await ContextFactory.CreateDbContextAsync();
+        questions = await context.Questions
+            .Include(q => q.Options)
+            .OrderBy(q => q.IdQuestion)
+            .Take(20)
+            .ToListAsync();
+
+        if (questions.Any())
+        {
+            currentQuestion = questions[currentIndex];
+            currentOptions = currentQuestion.Options.OrderBy(o => o.OptionLetter).ToList();
+            StartTimer();
+        }
+    }
+
+    private void StartTimer()
+    {
+        timer?.Dispose();
+        timeLeft = 20;
+        timer = new System.Threading.Timer(_ =>
+        {
+            if (timeLeft > 0)
+            {
+                timeLeft--;
+                InvokeAsync(StateHasChanged);
+            }
+        }, null, 1000, 1000);
+    }
+
+    private void SelectOption(string letter)
+    {
+        if (answered) return;
+        selectedOption = letter;
+        answered = true;
+        isCorrect = letter == currentQuestion!.CorrectOption;
+        timer?.Dispose();
+    }
+
+    private void ShowHint()
+    {
+        showHint = true;
+    }
+
+    private void NextQuestion()
+    {
+        if (currentIndex < questions.Count - 1)
+        {
+            currentIndex++;
+            LoadCurrent();
+        }
+        else
+        {
+            timer?.Dispose();
+            Navigation.NavigateTo("/");
+        }
+    }
+
+    private void PreviousQuestion()
+    {
+        if (currentIndex > 0)
+        {
+            currentIndex--;
+            LoadCurrent();
+        }
+    }
+
+    private void LoadCurrent()
+    {
+        currentQuestion = questions[currentIndex];
+        currentOptions = currentQuestion.Options.OrderBy(o => o.OptionLetter).ToList();
+        selectedOption = null;
+        answered = false;
+        isCorrect = false;
+        showHint = false;
+        StartTimer();
+    }
+}

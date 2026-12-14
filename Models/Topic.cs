@@ -23,5 +23,9 @@ public partial class Topic
     /// </summary>
     public string? DescriptionTopic { get; set; }
 
+    public int? IdDiscipline { get; set; }
+
+    public virtual Discipline? IdDisciplineNavigation { get; set; }
+
     public virtual ICollection<Question> Questions { get; set; } = new List<Question>();
 }
