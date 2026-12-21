@@ -9,10 +9,11 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddScoped<DisciplineService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<RegisterService>();
+builder.Services.AddScoped<ProgressService>();
 
 builder.Services.AddDbContextFactory<AppDbContext>(options =>
-    options.UseMySql(builder.Configuration.GetConnectionString("DefaultConnection"),
-        ServerVersion.AutoDetect(builder.Configuration.GetConnectionString("DefaultConnection"))));
+    options.UseMySql("Server=MySQL-8.0;Port=3306;Database=LearnEmployes;User=root;Password=;SslMode=None;",
+    ServerVersion.AutoDetect("Server=MySQL-8.0;Port=3306;Database=LearnEmployes;User=root;Password=;SslMode=None;")));
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -34,3 +35,5 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+
+Console.WriteLine(builder.Configuration.GetConnectionString("DefaultConnection"));

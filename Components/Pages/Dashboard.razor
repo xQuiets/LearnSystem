@@ -1,15 +1,117 @@
 ﻿@page "/"
 @layout MainLayout
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using LearnSystem.Data
+@using LearnSystem.Models
 @using LearnSystem.Services
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.EntityFrameworkCore
 @inject AuthService AuthService
+@inject DisciplineService DisciplineService
+@inject ProgressService ProgressService
+@inject IDbContextFactory<AppDbContext> ContextFactory
+@inject ProtectedLocalStorage LocalStorage
 @inject NavigationManager Navigation
+@implements IDisposable
 
-<div style="max-width: 800px; margin: 0 auto; padding-top: 40px;">
-    <h1 style="font-size: 2.5rem; color: #fff; margin-bottom: 10px;">Главная</h1>
-    <p style="color: #888; margin-bottom: 30px;">Добро пожаловать в систему адаптивного обучения.</p>
+<div class="board-page">
+    <h1 class="board-title">Прогресс по темам</h1>
+
+    @if (string.IsNullOrEmpty(disciplineName))
+    {
+        <p class="board-empty">Выберите дисциплину в шапке.</p>
+    }
+    else if (rows == null)
+    {
+        <p class="board-empty">Загрузка...</p>
+    }
+    else if (!rows.Any())
+    {
+        <p class="board-empty">Нет тем.</p>
+    }
+    else
+    {
+        <div class="board-legend">
+            <span class="legend-item"><span class="legend-box empty"></span> не изучен</span>
+            <span class="legend-item"><span class="legend-box yellow"></span> 1 верный</span>
+            <span class="legend-item"><span class="legend-box green"></span> освоен</span>
+            <span class="legend-item"><span class="legend-box red"></span> ошибка</span>
+        </div>
+
+        @foreach (var row in rows)
+        {
+            <div class="topic-row">
+                <div class="topic-row-header" @onclick="() => GoTopic(row.IdTopic)">
+                    <span class="topic-row-name">@row.NameTopic</span>
+                    <span class="topic-row-stats">
+                        @row.Cells.Count(c => c.Status == "green")/@row.Cells.Count
+                    </span>
+                </div>
+                <div class="topic-row-cells">
+                    @foreach (var cell in row.Cells)
+                    {
+                        <div class="board-cell @StatusClass(cell.Status)"
+                             title="@($"Вопрос {cell.IdQuestion}: {cell.TextQuestion}")">
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
 </div>
 
 @code {
-    // Здесь позже будет логика загрузки реального прогресса
+    private string? disciplineName;
+    private List<TopicRow>? rows;
+    private int currentUserId;
+
+    private string StatusClass(string status) => status switch
+    {
+        "yellow" => "yellow",
+        "green" => "green",
+        "red" => "red",
+        _ => "empty"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        DisciplineService.OnChange += OnDisciplineChanged;
+
+        var userResult = await LocalStorage.GetAsync<UserSystem>("CurrentUser");
+        if (userResult.Success && userResult.Value != null)
+            currentUserId = userResult.Value.IdUserSystem;
+
+        await LoadAsync();
+    }
+
+    private void OnDisciplineChanged() => _ = LoadAndRefreshAsync();
+
+    private async Task LoadAndRefreshAsync()
+    {
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadAsync()
+    {
+        disciplineName = await DisciplineService.GetSelectedAsync();
+        rows = null;
+
+        if (string.IsNullOrEmpty(disciplineName)) return;
+
+        using var context = await ContextFactory.CreateDbContextAsync();
+        var discipline = await context.Disciplines
+            .FirstOrDefaultAsync(d => d.NameDiscipline == disciplineName);
+
+        if (discipline == null || currentUserId == 0) return;
+
+        rows = await ProgressService.GetTopicRowsAsync(currentUserId, discipline.IdDiscipline);
+    }
+
+    private void GoTopic(int idTopic)
+    {
+        Navigation.NavigateTo($"/learning?topic={idTopic}");
+    }
+
+    public void Dispose() => DisciplineService.OnChange -= OnDisciplineChanged;
 }

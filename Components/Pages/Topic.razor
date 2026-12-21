@@ -1,0 +1,59 @@
+﻿@page "/topic/{idTopic:int}"
+@layout MainLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using LearnSystem.Models
+@using LearnSystem.Services
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inject ProgressService ProgressService
+@inject ProtectedLocalStorage LocalStorage
+@inject NavigationManager Navigation
+
+<div class="board-page">
+    <h1 class="board-title">@topicTitle</h1>
+
+    <button class="btn btn-link" @onclick="GoBack">← К темам</button>
+
+    @if (cells == null)
+    {
+        <p class="board-empty">Загрузка...</p>
+    }
+    else
+    {
+        <div class="board-grid">
+            @foreach (var cell in cells)
+            {
+                <div class="board-cell @StatusClass(cell.Status)"
+                     title="@($"Вопрос {cell.IdQuestion}: {cell.TextQuestion}")">
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int IdTopic { get; set; }
+
+    private List<BoardCell>? cells;
+    private string topicTitle = "";
+    private int currentUserId;
+
+    private string StatusClass(string status) => status switch
+    {
+        "yellow" => "yellow",
+        "green" => "green",
+        "red" => "red",
+        _ => "empty"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var userResult = await LocalStorage.GetAsync<UserSystem>("CurrentUser");
+        if (userResult.Success && userResult.Value != null)
+            currentUserId = userResult.Value.IdUserSystem;
+
+        cells = await ProgressService.GetTopicQuestionsAsync(currentUserId, IdTopic);
+        topicTitle = $"Тема {IdTopic}";
+    }
+
+    private void GoBack() => Navigation.NavigateTo("/");
+}

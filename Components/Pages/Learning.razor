@@ -3,77 +3,125 @@
 @using LearnSystem.Data
 @using LearnSystem.Models
 @using LearnSystem.Services
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
 @using Microsoft.EntityFrameworkCore
 @inject IDbContextFactory<AppDbContext> ContextFactory
+@inject ProtectedLocalStorage LocalStorage
+@inject ProgressService ProgressService
 @inject NavigationManager Navigation
+@implements IDisposable
 
-@if (currentQuestion == null)
-{
-    <p>Загрузка...</p>
-}
-else
-{
-    <div class="learning-card">
-        <div class="learning-timer">@timeLeft</div>
-
-        <div class="learning-question">
-            @currentQuestion.TextQuestion
-        </div>
-
-        <div class="learning-options">
-            @foreach (var opt in currentOptions)
-            {
-                var letter = opt.OptionLetter;
-                var cssClass = "learning-option";
-                if (answered)
-                {
-                    if (letter == selectedOption && letter == currentQuestion.CorrectOption)
-                        cssClass += " correct-blink";
-                    else if (letter == selectedOption && letter != currentQuestion.CorrectOption)
-                        cssClass += " wrong-blink";
-                    else if (letter == currentQuestion.CorrectOption)
-                        cssClass += " correct";
-                }
-
-                <button class="@cssClass" @onclick="() => SelectOption(letter)" disabled="@answered">
-                    @letter. @opt.TextOption
-                </button>
-            }
-        </div>
-
-        @if (answered && selectedOption != null)
+<div class="learning-layout">
+    <div class="learning-main">
+        @if (currentQuestion == null)
         {
-            <div class="learning-feedback @(isCorrect ? "feedback-correct" : "feedback-wrong")">
-                @if (isCorrect)
+            <p>Загрузка...</p>
+        }
+        else
+        {
+            <div class="learning-card">
+                <div class="learning-question">
+                    @currentQuestion.TextQuestion
+                </div>
+
+                <div class="learning-options">
+                    @foreach (var opt in currentOptions)
+                    {
+                        var letter = opt.OptionLetter;
+                        var cssClass = "learning-option";
+                        var isWrongSelected = wrongLetters.Contains(letter);
+                        var isCorrectSelected = isCorrectAnswered && letter == currentQuestion!.CorrectOption;
+
+                        if (isCorrectSelected)
+                        {
+                            cssClass += " correct";
+                            if (letter == selectedOption) cssClass += " correct-blink";
+                        }
+                        else if (isWrongSelected)
+                        {
+                            cssClass += " wrong";
+                            if (letter == selectedOption) cssClass += " wrong-blink";
+                        }
+
+                        <button class="@cssClass"
+                                @onclick="() => SelectOption(letter)"
+                                disabled="@(isCorrectAnswered || isWrongSelected)">
+                            @letter. @opt.TextOption
+                        </button>
+                    }
+                </div>
+
+                @if (showExplanation)
                 {
-                    <div>Верно</div>
+                    <div class="learning-feedback @(isCorrectAnswered ? "feedback-correct" : "feedback-wrong")">
+                        @if (isCorrectAnswered)
+                        {
+                            <div>Верно</div>
+                        }
+                        else
+                        {
+                            <div>Неверно. Попробуйте другой вариант.</div>
+                        }
+                        <div class="learning-explanation">
+                            @currentQuestion.Explanation
+                        </div>
+                    </div>
                 }
-                else
+
+                @if (showHint)
                 {
-                    <div>Неверно. Правильный ответ: @currentQuestion.CorrectOption</div>
+                    <div class="learning-hint">
+                        @currentQuestion.Explanation
+                    </div>
                 }
-                <div class="learning-explanation">
-                    @currentQuestion.Explanation
+
+                <div class="learning-buttons">
+                    <button class="btn btn-link" @onclick="PreviousQuestion" disabled="@(currentIndex == 0)">Назад</button>
+                    <button class="btn btn-link" @onclick="ShowHint">Подсказка</button>
+                    <button class="btn btn-success" @onclick="NextQuestion">
+                        @(currentIndex < questions.Count - 1 ? "Следующий" : "Завершить")
+                    </button>
                 </div>
             </div>
         }
+    </div>
 
-        @if (showHint)
-        {
-            <div class="learning-hint">
-                @currentQuestion.Explanation
+    <div class="learning-side">
+        <div class="side-item">
+            <div class="side-label">Тема</div>
+            <div class="side-value">@topicName</div>
+        </div>
+
+        <div class="side-item">
+            <div class="side-label">Вопрос</div>
+            <div class="side-value">@(currentIndex + 1) из @questions.Count</div>
+        </div>
+
+        <div class="side-item">
+            <div class="side-label">Время</div>
+            <div class="timer-wrapper">
+                <svg class="timer-svg" viewBox="0 0 100 100">
+                    <circle class="timer-bg" cx="50" cy="50" r="45" />
+                    <circle class="timer-progress @timerColorClass" cx="50" cy="50" r="45"
+                            style="stroke-dasharray: 283; stroke-dashoffset: @timerOffset;" />
+                </svg>
+                <div class="timer-text">@timeLeft</div>
             </div>
-        }
+        </div>
 
-        <div class="learning-buttons">
-            <button class="btn btn-link" @onclick="PreviousQuestion" disabled="@(currentIndex == 0)">Назад</button>
-            <button class="btn btn-link" @onclick="ShowHint">Подсказка</button>
-            <button class="btn btn-success" @onclick="NextQuestion">
-                @(currentIndex < questions.Count - 1 ? "Следующий" : "Завершить")
-            </button>
+        <div class="side-item">
+            <div class="side-label">Ошибки</div>
+            <div class="errors-chart">
+                <div class="error-bar" style="height: @(errorsOnQuestion * 10)px;"></div>
+            </div>
+            <div class="side-value">@errorsOnQuestion</div>
+        </div>
+
+        <div class="side-bottom">
+            <button class="stop-button" @onclick="Stop">СТОП</button>
         </div>
     </div>
-}
+</div>
 
 @code {
     private List<Question> questions = new();
@@ -82,24 +130,50 @@ else
     private Question? currentQuestion;
     private string? selectedOption;
     private bool answered = false;
-    private bool isCorrect = false;
+    private bool isCorrectAnswered = false;
+    private bool showExplanation = false;
     private bool showHint = false;
     private int timeLeft = 20;
+    private int maxTime = 20;
     private System.Threading.Timer? timer;
+    private int currentUserId;
+    private string topicName = "";
+    private int errorsOnQuestion = 0;
+    private HashSet<string> wrongLetters = new();
+
+    private string timerColorClass => timeLeft > 10 ? "timer-green" : (timeLeft > 5 ? "timer-yellow" : "timer-red");
+    private double timerOffset => 283 - (283 * timeLeft / maxTime);
 
     protected override async Task OnInitializedAsync()
     {
+        var userResult = await LocalStorage.GetAsync<UserSystem>("CurrentUser");
+        if (userResult.Success && userResult.Value != null)
+            currentUserId = userResult.Value.IdUserSystem;
+
+        var disciplineResult = await LocalStorage.GetAsync<string>("SelectedDiscipline");
+        var disciplineName = disciplineResult.Success ? disciplineResult.Value : null;
+
         using var context = await ContextFactory.CreateDbContextAsync();
-        questions = await context.Questions
-            .Include(q => q.Options)
-            .OrderBy(q => q.IdQuestion)
-            .Take(20)
-            .ToListAsync();
+
+        var discipline = await context.Disciplines
+            .FirstOrDefaultAsync(d => d.NameDiscipline == disciplineName);
+
+        if (discipline != null)
+        {
+            questions = await context.Questions
+                .Include(q => q.Options)
+                .Include(q => q.IdTopicNavigation)
+                .Where(q => q.IdTopicNavigation.IdDiscipline == discipline.IdDiscipline)
+                .OrderBy(q => q.IdQuestion)
+                .Take(20)
+                .ToListAsync();
+        }
 
         if (questions.Any())
         {
             currentQuestion = questions[currentIndex];
             currentOptions = currentQuestion.Options.OrderBy(o => o.OptionLetter).ToList();
+            topicName = currentQuestion.IdTopicNavigation?.NameTopic ?? "";
             StartTimer();
         }
     }
@@ -107,7 +181,7 @@ else
     private void StartTimer()
     {
         timer?.Dispose();
-        timeLeft = 20;
+        timeLeft = maxTime;
         timer = new System.Threading.Timer(_ =>
         {
             if (timeLeft > 0)
@@ -118,13 +192,33 @@ else
         }, null, 1000, 1000);
     }
 
-    private void SelectOption(string letter)
+    private async Task SelectOption(string letter)
     {
-        if (answered) return;
-        selectedOption = letter;
-        answered = true;
-        isCorrect = letter == currentQuestion!.CorrectOption;
-        timer?.Dispose();
+        if (isCorrectAnswered) return;
+        if (wrongLetters.Contains(letter)) return;
+
+        if (letter == currentQuestion!.CorrectOption)
+        {
+            selectedOption = letter;
+            answered = true;
+            showExplanation = true;
+            isCorrectAnswered = true;
+            timer?.Dispose();
+        }
+        else
+        {
+            wrongLetters.Add(letter);
+            errorsOnQuestion++;
+            selectedOption = letter;
+            answered = true;
+            showExplanation = true;
+            // таймер не трогаем — идёт дальше
+        }
+
+        if (currentUserId != 0)
+        {
+            await ProgressService.UpdateProgressAsync(currentUserId, currentQuestion.IdQuestion, letter == currentQuestion.CorrectOption);
+        }
     }
 
     private void ShowHint()
@@ -159,10 +253,25 @@ else
     {
         currentQuestion = questions[currentIndex];
         currentOptions = currentQuestion.Options.OrderBy(o => o.OptionLetter).ToList();
+        topicName = currentQuestion.IdTopicNavigation?.NameTopic ?? "";
         selectedOption = null;
         answered = false;
-        isCorrect = false;
+        isCorrectAnswered = false;
+        showExplanation = false;
         showHint = false;
+        errorsOnQuestion = 0;
+        wrongLetters = new HashSet<string>();
         StartTimer();
+    }
+
+    private void Stop()
+    {
+        timer?.Dispose();
+        Navigation.NavigateTo("/");
+    }
+
+    public void Dispose()
+    {
+        timer?.Dispose();
     }
 }
