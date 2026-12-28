@@ -17,6 +17,12 @@
 <div class="board-page">
     <h1 class="board-title">Прогресс по темам</h1>
 
+    @if (error != null)
+    {
+        <pre style="color:#ff4444; white-space:pre-wrap;">@error</pre>
+    }
+    <p style="color:#888; font-size:0.85rem;">DEBUG: @debug</p>
+
     @if (string.IsNullOrEmpty(disciplineName))
     {
         <p class="board-empty">Выберите дисциплину в шапке.</p>
@@ -51,7 +57,8 @@
                     @foreach (var cell in row.Cells)
                     {
                         <div class="board-cell @StatusClass(cell.Status)"
-                             title="@($"Вопрос {cell.IdQuestion}: {cell.TextQuestion}")">
+                             title="@($"Вопрос {cell.IdQuestion}: {cell.TextQuestion}")"
+                             @onclick="() => GoQuestion(row.IdTopic, cell.IdQuestion)">
                         </div>
                     }
                 </div>
@@ -64,6 +71,8 @@
     private string? disciplineName;
     private List<TopicRow>? rows;
     private int currentUserId;
+    private string? error;
+    private string debug = "";
 
     private string StatusClass(string status) => status switch
     {
@@ -94,23 +103,52 @@
 
     private async Task LoadAsync()
     {
-        disciplineName = await DisciplineService.GetSelectedAsync();
-        rows = null;
+        try
+        {
+            disciplineName = await DisciplineService.GetSelectedAsync();
+            rows = null;
+            debug = $"discipline={disciplineName ?? "null"}, userId={currentUserId}";
 
-        if (string.IsNullOrEmpty(disciplineName)) return;
+            if (string.IsNullOrEmpty(disciplineName))
+            {
+                debug += " → нет дисциплины";
+                return;
+            }
 
-        using var context = await ContextFactory.CreateDbContextAsync();
-        var discipline = await context.Disciplines
-            .FirstOrDefaultAsync(d => d.NameDiscipline == disciplineName);
+            using var context = await ContextFactory.CreateDbContextAsync();
+            var discipline = await context.Disciplines
+                .FirstOrDefaultAsync(d => d.NameDiscipline == disciplineName);
 
-        if (discipline == null || currentUserId == 0) return;
+            debug += $", disciplineId={discipline?.IdDiscipline}";
 
-        rows = await ProgressService.GetTopicRowsAsync(currentUserId, discipline.IdDiscipline);
+            if (discipline == null)
+            {
+                debug += " → дисциплина не найдена в БД";
+                return;
+            }
+            if (currentUserId == 0)
+            {
+                debug += " → userId=0 (не залогинен?)";
+                return;
+            }
+
+            rows = await ProgressService.GetTopicRowsAsync(currentUserId, discipline.IdDiscipline);
+            debug += $", rows={rows?.Count}";
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message + "\n" + ex.StackTrace;
+        }
     }
 
     private void GoTopic(int idTopic)
     {
         Navigation.NavigateTo($"/learning?topic={idTopic}");
+    }
+
+    private void GoQuestion(int idTopic, int idQuestion)
+    {
+        Navigation.NavigateTo($"/learning?topic={idTopic}&question={idQuestion}");
     }
 
     public void Dispose() => DisciplineService.OnChange -= OnDisciplineChanged;

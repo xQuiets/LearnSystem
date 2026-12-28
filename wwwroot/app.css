@@ -717,3 +717,59 @@ a {
             background: #ff4444;
             border-color: #ff4444;
         }
+
+.exam-page {
+    max-width: 900px;
+    margin: 0 auto;
+    padding-top: 20px;
+}
+
+.exam-header {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 15px;
+    color: #ccc;
+}
+
+.exam-timer {
+    color: #ffcc00;
+    font-weight: bold;
+}
+
+    .exam-timer.timer-red {
+        color: #ff4444;
+    }
+
+.exam-result {
+    text-align: center;
+}
+
+    .exam-result h1 {
+        color: #ffcc00;
+        font-size: 1.8rem;
+        margin-bottom: 15px;
+    }
+
+.exam-score {
+    font-size: 2rem;
+    color: #fff;
+    margin: 15px 0;
+}
+
+.learning-option.selected {
+    border: 1px solid #ffcc00 !important;
+    color: #fff !important;
+    box-shadow: 0 0 0 2px #ffcc00 inset !important;
+    background-color: rgba(255, 204, 0, 0.12);
+    animation: blinkYellow 0.7s ease-in-out infinite;
+}
+
+@keyframes blinkYellow {
+    0%, 100% {
+        background-color: rgba(255, 204, 0, 0.10);
+    }
+
+    50% {
+        background-color: rgba(255, 204, 0, 0.28);
+    }
+}

@@ -1,5 +1,293 @@
 ﻿@page "/exam"
+@layout MainLayout
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using LearnSystem.Data
+@using LearnSystem.Models
+@using LearnSystem.Services
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> ContextFactory
+@inject ProtectedLocalStorage LocalStorage
+@inject ProgressService ProgressService
+@inject DisciplineService DisciplineService
+@inject NavigationManager Navigation
+@implements IDisposable
 
-<h1>Экзамен</h1>
-<p>Здесь будет экзамен.</p>
+<div class="learning-layout">
+    <div class="learning-main">
+        @if (state == ExamState.Loading)
+        {
+            <p class="board-empty">Загрузка...</p>
+        }
+        else if (state == ExamState.NoDiscipline)
+        {
+            <p class="board-empty">Выберите дисциплину в шапке.</p>
+        }
+        else if (state == ExamState.NoQuestions)
+        {
+            <p class="board-empty">По выбранной дисциплине нет вопросов.</p>
+        }
+        else if (state == ExamState.InProgress)
+        {
+            <div class="learning-card">
+                <div class="learning-question">
+                    @currentQuestion!.TextQuestion
+                </div>
+
+                <div class="learning-options">
+                    @foreach (var opt in currentOptions)
+                    {
+                        var letter = opt.OptionLetter;
+                        var isSelected = selectedOption == letter;
+                        var cssClass = "learning-option" + (isSelected ? " selected" : "");
+
+                        <button class="@cssClass" @onclick="() => SelectOption(letter)">
+                            @letter. @opt.TextOption
+                        </button>
+                    }
+                </div>
+
+                <div class="learning-buttons">
+                    <button class="btn btn-link" @onclick="PreviousQuestion" disabled="@(currentIndex == 0)">Назад</button>
+                    <button class="btn btn-success" @onclick="NextQuestion">
+                        @(currentIndex < questions.Count - 1 ? "Следующий" : "Завершить экзамен")
+                    </button>
+                </div>
+            </div>
+        }
+        else if (state == ExamState.Finished)
+        {
+            <div class="learning-card exam-result">
+                <h1>@(isPassed ? "Экзамен сдан" : "Экзамен не сдан")</h1>
+                <p class="exam-score">@correctCount из @questions.Count</p>
+                <p>Проходной балл: @PassPercent%</p>
+                <button class="btn btn-success" @onclick="GoHome">На главную</button>
+            </div>
+        }
+    </div>
+
+    <div class="learning-side">
+        <div class="side-item">
+            <div class="side-label">Тема</div>
+            <div class="side-value">@topicName</div>
+        </div>
+
+        <div class="side-item">
+            <div class="side-label">Вопрос</div>
+            <div class="side-value">@(currentIndex + 1) из @questions.Count</div>
+        </div>
+
+        <div class="side-item">
+            <div class="side-label">Время</div>
+            <div class="timer-wrapper">
+                <svg class="timer-svg" viewBox="0 0 100 100">
+                    <circle class="timer-bg" cx="50" cy="50" r="45" />
+                    <circle class="timer-progress @timerColorClass" cx="50" cy="50" r="45"
+                            style="stroke-dasharray: 283; stroke-dashoffset: @timerOffset;" />
+                </svg>
+                <div class="timer-text">@FormatTime(timeLeft)</div>
+            </div>
+        </div>
+
+        <div class="side-item">
+            <div class="side-label">Правильных</div>
+            <div class="side-value">@correctCount</div>
+        </div>
+
+        <div class="side-bottom">
+            <button class="stop-button" @onclick="StopExam">СТОП</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private enum ExamState { Loading, NoDiscipline, NoQuestions, InProgress, Finished }
+
+    private const int QuestionCount = 20;
+    private const int ExamSeconds = 20 * 60;
+    private const int PassPercent = 70;
+
+    private ExamState state = ExamState.Loading;
+    private List<Question> questions = new();
+    private List<Option> currentOptions = new();
+    private int currentIndex = 0;
+    private Question? currentQuestion;
+    private Dictionary<int, string> answers = new();
+    private string? selectedOption;
+    private int timeLeft = ExamSeconds;
+    private int maxTime = ExamSeconds;
+    private System.Threading.Timer? timer;
+    private int currentUserId;
+    private int correctCount = 0;
+    private int percent = 0;
+    private bool isPassed = false;
+    private string topicName = "";
+
+    private string timerColorClass => timeLeft > 600 ? "timer-green" : (timeLeft > 300 ? "timer-yellow" : "timer-red");
+    private double timerOffset => 283 - (283.0 * timeLeft / maxTime);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var userResult = await LocalStorage.GetAsync<UserSystem>("CurrentUser");
+        if (userResult.Success && userResult.Value != null)
+            currentUserId = userResult.Value.IdUserSystem;
+
+        if (currentUserId == 0)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        var disciplineName = await DisciplineService.GetSelectedAsync();
+        if (string.IsNullOrEmpty(disciplineName))
+        {
+            state = ExamState.NoDiscipline;
+            return;
+        }
+
+        using var context = await ContextFactory.CreateDbContextAsync();
+        var discipline = await context.Disciplines
+            .FirstOrDefaultAsync(d => d.NameDiscipline == disciplineName);
+
+        if (discipline == null)
+        {
+            state = ExamState.NoDiscipline;
+            return;
+        }
+
+        var all = await context.Questions
+            .Include(q => q.Options)
+            .Include(q => q.IdTopicNavigation)
+            .Where(q => q.IdTopicNavigation.IdDiscipline == discipline.IdDiscipline)
+            .ToListAsync();
+
+        if (!all.Any())
+        {
+            state = ExamState.NoQuestions;
+            return;
+        }
+
+        var rnd = new Random();
+        questions = all.OrderBy(_ => rnd.Next()).Take(QuestionCount).ToList();
+
+        state = ExamState.InProgress;
+        LoadCurrent();
+        StartTimer();
+    }
+
+    private void LoadCurrent()
+    {
+        currentQuestion = questions[currentIndex];
+        currentOptions = currentQuestion.Options.OrderBy(o => o.OptionLetter).ToList();
+        topicName = currentQuestion.IdTopicNavigation?.NameTopic ?? "";
+        selectedOption = null;   // сброс на каждом новом вопросе
+    }
+
+    private void StartTimer()
+    {
+        timer?.Dispose();
+        timeLeft = ExamSeconds;
+        timer = new System.Threading.Timer(_ =>
+        {
+            if (timeLeft > 0)
+            {
+                timeLeft--;
+                InvokeAsync(StateHasChanged);
+                if (timeLeft == 0)
+                {
+                    InvokeAsync(FinishExam);
+                }
+            }
+        }, null, 1000, 1000);
+    }
+
+    private async Task SelectOption(string letter)
+    {
+        if (selectedOption == letter)
+        {
+            // ВТОРОЙ клик — подтверждение и переход
+            answers[currentQuestion!.IdQuestion] = letter;
+            await ProgressService.UpdateProgressAsync(currentUserId, currentQuestion.IdQuestion, letter == currentQuestion.CorrectOption);
+
+            if (currentIndex < questions.Count - 1)
+            {
+                currentIndex++;
+                LoadCurrent();
+                StateHasChanged();
+            }
+            return;
+        }
+
+        // ПЕРВЫЙ клик — только подсветка
+        selectedOption = letter;
+        StateHasChanged();
+    }
+
+    private void NextQuestion()
+    {
+        if (currentIndex < questions.Count - 1)
+        {
+            currentIndex++;
+            LoadCurrent();
+        }
+        else
+        {
+            _ = FinishExam();
+        }
+    }
+
+    private void PreviousQuestion()
+    {
+        if (currentIndex > 0)
+        {
+            currentIndex--;
+            LoadCurrent();
+        }
+    }
+
+    private void StopExam()
+    {
+        _ = FinishExam();
+    }
+
+    private async Task FinishExam()
+    {
+        if (state == ExamState.Finished) return;
+        timer?.Dispose();
+        state = ExamState.Finished;
+
+        using var context = await ContextFactory.CreateDbContextAsync();
+        var exam = new LearnSystem.Models.Exam
+            {
+                IdUserSystem = currentUserId,
+                ExamDate = DateTime.Now
+            };
+        context.Exams.Add(exam);
+        await context.SaveChangesAsync();
+
+        correctCount = 0;
+        foreach (var q in questions)
+        {
+            var selected = answers.TryGetValue(q.IdQuestion, out var a) ? a : "";
+            var isCorrect = selected == q.CorrectOption;
+            if (isCorrect) correctCount++;
+
+            context.ExamQuestions.Add(new LearnSystem.Models.ExamQuestion
+                {
+                    IdExam = exam.IdExam,
+                    IdQuestion = q.IdQuestion,
+                    SelectedOption = string.IsNullOrEmpty(selected) ? "A" : selected,
+                    IsCorrect = isCorrect
+                });
+        }
+        await context.SaveChangesAsync();
+
+        percent = (int)Math.Round(100.0 * correctCount / questions.Count);
+        isPassed = percent >= PassPercent;
+    }
+
+    private string FormatTime(int sec) => $"{sec / 60:00}:{sec % 60:00}";
+    private void GoHome() => Navigation.NavigateTo("/");
+
+    public void Dispose() => timer?.Dispose();
+}
