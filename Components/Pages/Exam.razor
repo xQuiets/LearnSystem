@@ -100,6 +100,20 @@
     </div>
 </div>
 
+@if (showExitConfirm)
+{
+    <div class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-title">Выйти из экзамена?</div>
+            <div class="modal-text">Экзамен будет засчитан как не сданный.</div>
+            <div class="modal-buttons">
+                <button class="btn btn-success" @onclick="ConfirmExit">Выйти</button>
+                <button class="btn btn-link" @onclick="() => showExitConfirm = false">Продолжить</button>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     private enum ExamState { Loading, NoDiscipline, NoQuestions, InProgress, Finished }
 
@@ -123,11 +137,26 @@
     private bool isPassed = false;
     private string topicName = "";
 
+    private bool showExitConfirm = false;
+    private string? pendingNavigation = null;
+    private IDisposable? _locationHandler;
+
     private string timerColorClass => timeLeft > 600 ? "timer-green" : (timeLeft > 300 ? "timer-yellow" : "timer-red");
     private double timerOffset => 283 - (283.0 * timeLeft / maxTime);
 
     protected override async Task OnInitializedAsync()
     {
+        _locationHandler = Navigation.RegisterLocationChangingHandler(async context =>
+        {
+            if (state == ExamState.InProgress && !context.TargetLocation.StartsWith("/exam"))
+            {
+                context.PreventNavigation();
+                pendingNavigation = context.TargetLocation;
+                showExitConfirm = true;
+                await InvokeAsync(StateHasChanged);
+            }
+        });
+
         var userResult = await LocalStorage.GetAsync<UserSystem>("CurrentUser");
         if (userResult.Success && userResult.Value != null)
             currentUserId = userResult.Value.IdUserSystem;
@@ -180,7 +209,7 @@
         currentQuestion = questions[currentIndex];
         currentOptions = currentQuestion.Options.OrderBy(o => o.OptionLetter).ToList();
         topicName = currentQuestion.IdTopicNavigation?.NameTopic ?? "";
-        selectedOption = null;   // сброс на каждом новом вопросе
+        selectedOption = null;
     }
 
     private void StartTimer()
@@ -195,7 +224,7 @@
                 InvokeAsync(StateHasChanged);
                 if (timeLeft == 0)
                 {
-                    InvokeAsync(FinishExam);
+                    InvokeAsync(() => FinishExam());
                 }
             }
         }, null, 1000, 1000);
@@ -205,7 +234,6 @@
     {
         if (selectedOption == letter)
         {
-            // ВТОРОЙ клик — подтверждение и переход
             answers[currentQuestion!.IdQuestion] = letter;
             await ProgressService.UpdateProgressAsync(currentUserId, currentQuestion.IdQuestion, letter == currentQuestion.CorrectOption);
 
@@ -218,7 +246,6 @@
             return;
         }
 
-        // ПЕРВЫЙ клик — только подсветка
         selectedOption = letter;
         StateHasChanged();
     }
@@ -245,16 +272,35 @@
         }
     }
 
-    private void StopExam()
+    private void StopExam() => RequestExit("/");
+
+    private void RequestExit(string target = "/")
     {
-        _ = FinishExam();
+        if (state == ExamState.InProgress)
+        {
+            pendingNavigation = target;
+            showExitConfirm = true;
+            return;
+        }
+        Navigation.NavigateTo(target);
     }
 
-    private async Task FinishExam()
+    private async Task ConfirmExit()
+    {
+        showExitConfirm = false;
+        isPassed = false;
+        await FinishExam(saveResult: true);
+        Navigation.NavigateTo(pendingNavigation ?? "/");
+    }
+
+    private async Task FinishExam(bool saveResult = true)
     {
         if (state == ExamState.Finished) return;
         timer?.Dispose();
         state = ExamState.Finished;
+
+        if (!saveResult)
+            return;
 
         using var context = await ContextFactory.CreateDbContextAsync();
         var exam = new LearnSystem.Models.Exam
@@ -289,5 +335,9 @@
     private string FormatTime(int sec) => $"{sec / 60:00}:{sec % 60:00}";
     private void GoHome() => Navigation.NavigateTo("/");
 
-    public void Dispose() => timer?.Dispose();
+    public void Dispose()
+    {
+        timer?.Dispose();
+        _locationHandler?.Dispose();
+    }
 }

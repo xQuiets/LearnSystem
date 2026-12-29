@@ -4,6 +4,27 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LearnSystem.Services
 {
+
+    public class HomeStats
+    {
+        public int Total { get; set; }
+        public int Viewed { get; set; }
+        public int Learned { get; set; }
+        public int Correct { get; set; }
+        public int Wrong { get; set; }
+        public int Skipped { get; set; }
+        public double ReadinessPercent { get; set; }
+    }
+
+    public class ExamSummary
+    {
+        public int IdExam { get; set; }
+        public DateTime ExamDate { get; set; }
+        public int Total { get; set; }
+        public int Correct { get; set; }
+        public int Percent { get; set; }
+        public bool IsPassed { get; set; }
+    }
     public class BoardCell
     {
         public int IdQuestion { get; set; }
@@ -190,6 +211,68 @@ namespace LearnSystem.Services
                         TextQuestion = q.TextQuestion,
                         Status = progress.TryGetValue(q.IdQuestion, out var s) ? s : "new"
                     }).ToList()
+            }).ToList();
+        }
+
+        public async Task<HomeStats> GetHomeStatsAsync(int userId, int disciplineId)
+        {
+            using var context = await _contextFactory.CreateDbContextAsync();
+
+            var questionIds = await context.Questions
+                .Where(q => q.IdTopicNavigation.IdDiscipline == disciplineId)
+                .Select(q => q.IdQuestion)
+                .ToListAsync();
+
+            var total = questionIds.Count;
+            var progress = await context.UserProgresses
+                .Where(p => p.IdUserSystem == userId && questionIds.Contains(p.IdQuestion))
+                .ToListAsync();
+
+            int green = progress.Count(p => p.QuestionStatus == "green");
+            int yellow = progress.Count(p => p.QuestionStatus == "yellow");
+            int red = progress.Count(p => p.QuestionStatus == "red");
+            int viewed = progress.Count(p => p.QuestionStatus != "new");
+            int newCount = total - viewed;
+
+            double readiness = total == 0 ? 0 : (green * 1.0 + yellow * 0.5) / total * 100.0;
+
+            return new HomeStats
+            {
+                Total = total,
+                Viewed = viewed,
+                Learned = green,
+                Correct = green + yellow,
+                Wrong = red,
+                Skipped = newCount,
+                ReadinessPercent = Math.Round(readiness, 1)
+            };
+        }
+
+        public async Task<List<ExamSummary>> GetExamSummariesAsync(int userId, int take = 5)
+        {
+            using var context = await _contextFactory.CreateDbContextAsync();
+
+            var exams = await context.Exams
+                .Where(e => e.IdUserSystem == userId)
+                .OrderByDescending(e => e.ExamDate)
+                .Take(take)
+                .Select(e => new
+                {
+                    e.IdExam,
+                    e.ExamDate,
+                    Total = e.ExamQuestions.Count,
+                    Correct = e.ExamQuestions.Count(q => q.IsCorrect)
+                })
+                .ToListAsync();
+
+            return exams.Select(e => new ExamSummary
+            {
+                IdExam = e.IdExam,
+                ExamDate = e.ExamDate,
+                Total = e.Total,
+                Correct = e.Correct,
+                Percent = e.Total == 0 ? 0 : (int)Math.Round(100.0 * e.Correct / e.Total),
+                IsPassed = e.Total > 0 && (100.0 * e.Correct / e.Total) >= 70
             }).ToList();
         }
     }

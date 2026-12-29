@@ -773,3 +773,470 @@ a {
         background-color: rgba(255, 204, 0, 0.28);
     }
 }
+
+.home-top {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 30px;
+}
+
+@media (max-width: 900px) {
+    .home-top {
+        grid-template-columns: 1fr;
+    }
+}
+
+.home-card {
+    background: #141414;
+    border: 1px solid #333;
+    border-radius: 8px;
+    padding: 20px;
+}
+
+.home-card-title {
+    color: #ffcc00;
+    font-weight: 500;
+    margin-bottom: 15px;
+    font-size: 1.05rem;
+}
+
+.home-card-sub {
+    color: #888;
+    font-size: 0.85rem;
+    text-align: center;
+    margin-top: 8px;
+}
+
+.progress-ring-wrap {
+    position: relative;
+    width: 140px;
+    height: 140px;
+    margin: 0 auto;
+}
+
+.progress-ring {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+
+.ring-bg {
+    fill: none;
+    stroke: #333;
+    stroke-width: 10;
+}
+
+.ring-fg {
+    fill: none;
+    stroke-width: 10;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.6s ease;
+}
+
+.ring-red {
+    stroke: #ff4444;
+}
+
+.ring-yellow {
+    stroke: #ffcc00;
+}
+
+.ring-green {
+    stroke: #00c853;
+}
+
+.ring-text {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #fff;
+    font-size: 1.6rem;
+    font-weight: bold;
+}
+
+.stat-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid #222;
+    color: #ccc;
+    font-size: 0.95rem;
+}
+
+    .stat-row:last-child {
+        border-bottom: none;
+    }
+
+    .stat-row b {
+        color: #fff;
+    }
+
+.c-green {
+    color: #00c853 !important;
+}
+
+.c-red {
+    color: #ff4444 !important;
+}
+
+.c-gray {
+    color: #888 !important;
+}
+
+.exam-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid #222;
+    font-size: 0.9rem;
+    color: #ccc;
+}
+
+    .exam-row:last-child {
+        border-bottom: none;
+    }
+
+.exam-date {
+    color: #888;
+}
+
+.exam-res {
+    font-weight: bold;
+}
+
+.home-image-slot {
+    max-width: 1200px;
+    margin: 0 auto 25px auto;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #0f0f0f;
+}
+
+.home-image {
+    display: block;
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+}
+
+.home-progress {
+    cursor: pointer;
+    transition: border-color 0.15s;
+}
+
+    .home-progress:hover {
+        border-color: #ffcc00;
+    }
+
+.board-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+}
+
+.modal-box {
+    background: #141414;
+    border: 1px solid #ffcc00;
+    border-radius: 8px;
+    padding: 25px 30px;
+    max-width: 420px;
+    width: 90%;
+    text-align: center;
+}
+
+.modal-title {
+    color: #ffcc00;
+    font-size: 1.2rem;
+    font-weight: 500;
+    margin-bottom: 10px;
+}
+
+.modal-text {
+    color: #ccc;
+    font-size: 0.95rem;
+    margin-bottom: 20px;
+}
+
+.modal-buttons {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+}
+
+/* Профиль в шапке */
+.profile-button {
+    color: #ffcc00;
+    border: 1px solid #ffcc00;
+    background: transparent;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 1rem;
+}
+
+    .profile-button:hover {
+        background-color: #ffcc00;
+        color: #000;
+    }
+
+/* Админка */
+.admin-page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding-top: 20px;
+}
+
+.admin-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.admin-filters {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.admin-actions {
+    margin-bottom: 15px;
+}
+
+.admin-add-form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 20px;
+    padding: 15px;
+    border: 1px solid #333;
+    border-radius: 8px;
+    background: #141414;
+}
+
+.admin-table-wrap {
+    overflow-x: auto;
+}
+
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+    .admin-table th, .admin-table td {
+        padding: 8px 10px;
+        border-bottom: 1px solid #333;
+        text-align: left;
+        color: #ccc;
+        font-size: 0.95rem;
+    }
+
+    .admin-table th {
+        color: #ffcc00;
+        font-weight: 500;
+    }
+
+/* Стили для select (фильтр роли, смена роли) */
+select.form-control {
+    background-color: #141414 !important;
+    color: #fff !important;
+    border: 1px solid #333 !important;
+    border-radius: 4px !important;
+    padding: 8px 10px !important;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path fill='%23ffcc00' d='M6 8L1 3h10z'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    padding-right: 30px !important;
+}
+
+    select.form-control:focus {
+        border-color: #ffcc00 !important;
+        outline: none;
+    }
+
+    select.form-control option {
+        background-color: #141414;
+        color: #fff;
+    }
+
+    /* Статус вопроса в панели */
+.status-box {
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+    margin: 8px auto;
+    border: 1px solid #333;
+}
+
+.questions-toggle {
+    max-width: 800px;
+    margin: 20px auto 0 auto;
+    padding: 10px 15px;
+    border: 1px solid #333;
+    border-radius: 4px;
+    color: #ffcc00;
+    cursor: pointer;
+    text-align: center;
+    user-select: none;
+    background: #141414;
+    transition: background 0.15s;
+}
+
+    .questions-toggle:hover {
+        background: #1e1e1e;
+    }
+
+.questions-list {
+    max-width: 800px;
+    margin: 10px auto 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 8px;
+    border: 1px solid #333;
+    border-radius: 4px;
+    background: #0f0f0f;
+}
+
+.status-new { background: #141414; border-color: #333; }
+.status-yellow { background: #ffcc00; border-color: #ffcc00; }
+.status-green { background: #00c853; border-color: #00c853; }
+.status-red { background: #ff4444; border-color: #ff4444; }
+
+/* Список вопросов под вопросом */
+.questions-toggle {
+    margin-top: 20px;
+    padding: 10px 15px;
+    border: 1px solid #333;
+    border-radius: 4px;
+    color: #ffcc00;
+    cursor: pointer;
+    text-align: center;
+    user-select: none;
+    transition: background 0.15s;
+}
+
+.questions-toggle:hover {
+    background: #1e1e1e;
+}
+
+.questions-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 10px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 10px;
+    border: 1px solid #333;
+    border-radius: 4px;
+    background: #0f0f0f;
+}
+
+.q-cell {
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    border: 1px solid #333;
+    background: #0a0a0a;
+    cursor: pointer;
+    transition: transform 0.1s;
+}
+
+.q-cell:hover {
+    transform: scale(1.2);
+    border-color: #ffcc00;
+}
+
+.q-cell.empty { background: #0a0a0a; }
+.q-cell.yellow { background: #ffcc00; border-color: #ffcc00; }
+.q-cell.green { background: #00c853; border-color: #00c853; }
+.q-cell.red { background: #ff4444; border-color: #ff4444; }
+
+.questions-toggle {
+    margin-top: 20px;
+    padding: 10px 15px;
+    border: 1px solid #333;
+    border-radius: 4px;
+    color: #ffcc00;
+    cursor: pointer;
+    text-align: center;
+    user-select: none;
+    background: #141414;
+    transition: background 0.15s;
+}
+
+    .questions-toggle:hover {
+        background: #1e1e1e;
+    }
+
+.questions-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    margin-top: 10px;
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 8px;
+    border: 1px solid #333;
+    border-radius: 4px;
+    background: #0f0f0f;
+}
+
+.q-cell {
+    width: 14px;
+    height: 14px;
+    border-radius: 2px;
+    border: 1px solid #333;
+    background: #0a0a0a;
+    cursor: pointer;
+    transition: transform 0.1s;
+}
+
+    .q-cell:hover {
+        transform: scale(1.3);
+        border-color: #ffcc00;
+    }
+
+    .q-cell.empty {
+        background: #0a0a0a;
+    }
+
+    .q-cell.yellow {
+        background: #ffcc00;
+        border-color: #ffcc00;
+    }
+
+    .q-cell.green {
+        background: #00c853;
+        border-color: #00c853;
+    }
+
+    .q-cell.red {
+        background: #ff4444;
+        border-color: #ff4444;
+    }
+
+@media (max-width: 900px) {
+    .home-image-slot {
+        display: none;
+    }
+}

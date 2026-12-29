@@ -1,34 +1,194 @@
 ﻿@page "/admin"
+@layout MainLayout
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using LearnSystem.Data
+@using LearnSystem.Models
 @using LearnSystem.Services
+@using Microsoft.EntityFrameworkCore
 @inject AuthService AuthService
+@inject IDbContextFactory<AppDbContext> ContextFactory
 @inject NavigationManager Navigation
 
-<h3>Панель администратора</h3>
-<p>Здесь админ будет управлять вопросами и пользователями.</p>
+<div class="admin-page">
+    <div class="admin-header">
+        <h1 class="board-title">Панель администратора</h1>
+        <button class="btn btn-link" @onclick="GoHome">← На главную</button>
+    </div>
 
-<button class="btn btn-danger" @onclick="Logout">Выйти</button>
+    @if (error != null)
+    {
+        <p style="color:#ff4444">@error</p>
+    }
+
+    <div class="admin-filters">
+        <input class="form-control" placeholder="Фильтр по логину" @bind="filterLogin" @bind:event="oninput" />
+        <input class="form-control" placeholder="Фильтр по имени" @bind="filterFirstName" @bind:event="oninput" />
+        <input class="form-control" placeholder="Фильтр по фамилии" @bind="filterLastName" @bind:event="oninput" />
+        <select class="form-control" @bind="filterRole">
+            <option value="">Все роли</option>
+            <option value="user">user</option>
+            <option value="admin">admin</option>
+        </select>
+    </div>
+
+    <div class="admin-actions">
+        <button class="btn btn-success" @onclick="ToggleAddForm">
+            @(showAddForm ? "Скрыть форму" : "Добавить пользователя")
+        </button>
+    </div>
+
+    @if (showAddForm)
+    {
+        <div class="admin-add-form">
+            <input class="form-control" placeholder="Логин" @bind="newLogin" />
+            <input class="form-control" placeholder="Пароль" @bind="newPassword" />
+            <input class="form-control" placeholder="Имя" @bind="newFirstName" />
+            <input class="form-control" placeholder="Фамилия" @bind="newLastName" />
+            <select class="form-control" @bind="newRole">
+                <option value="user">user</option>
+                <option value="admin">admin</option>
+            </select>
+            <button class="btn btn-success" @onclick="AddUser">Создать</button>
+            @if (addError != null)
+            {
+                <p style="color:#ff4444">@addError</p>
+            }
+        </div>
+    }
+
+    @if (users == null)
+    {
+        <p class="board-empty">Загрузка...</p>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Логин</th>
+                        <th>Имя</th>
+                        <th>Фамилия</th>
+                        <th>Роль</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in FilteredUsers())
+                    {
+                        <tr>
+                            <td>@u.IdUserSystem</td>
+                            <td>@u.Login</td>
+                            <td>@u.FirstName</td>
+                            <td>@u.LastName</td>
+                            <td>
+                                <select class="form-control" value="@u.Role"
+                                        @onchange="e => ChangeRole(u.IdUserSystem, e)">
+                                    <option value="user">user</option>
+                                    <option value="admin">admin</option>
+                                </select>
+                            </td>
+                            <td>
+                                <button class="btn btn-danger" @onclick="() => DeleteUser(u.IdUserSystem)">Удалить</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
 
 @code {
+    private List<UserSystem>? users;
+    private string? error;
+
+    private string filterLogin = "";
+    private string filterFirstName = "";
+    private string filterLastName = "";
+    private string filterRole = "";
+
+    private bool showAddForm = false;
+    private string newLogin = "";
+    private string newPassword = "";
+    private string newFirstName = "";
+    private string newLastName = "";
+    private string newRole = "user";
+    private string? addError;
+
     protected override async Task OnInitializedAsync()
     {
         var user = await AuthService.GetCurrentUserAsync();
-
-        // Если не авторизован — на логин
         if (user == null)
         {
             Navigation.NavigateTo("/login");
+            return;
         }
-        // Если авторизован, но не админ — на главную
-        else if (user.Role != "admin")
+        if (user.Role != "admin")
         {
             Navigation.NavigateTo("/");
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            users = await AuthService.GetAllUsersAsync();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
         }
     }
 
-    private async Task Logout()
+    private IEnumerable<UserSystem> FilteredUsers()
     {
-        await AuthService.LogoutAsync();
-        Navigation.NavigateTo("/login");
+        if (users == null) return Enumerable.Empty<UserSystem>();
+        var q = users.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(filterLogin))
+            q = q.Where(u => u.Login.Contains(filterLogin, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(filterFirstName))
+            q = q.Where(u => u.FirstName.Contains(filterFirstName, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(filterLastName))
+            q = q.Where(u => u.LastName.Contains(filterLastName, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(filterRole))
+            q = q.Where(u => u.Role == filterRole);
+        return q;
     }
+
+    private void ToggleAddForm() => showAddForm = !showAddForm;
+
+    private async Task AddUser()
+    {
+        addError = null;
+        var err = await AuthService.CreateUserAsync(newLogin, newPassword, newFirstName, newLastName, newRole);
+        if (err != null)
+        {
+            addError = err;
+            return;
+        }
+        newLogin = newPassword = newFirstName = newLastName = "";
+        showAddForm = false;
+        await LoadAsync();
+    }
+
+    private async Task DeleteUser(int id)
+    {
+        await AuthService.DeleteUserAsync(id);
+        await LoadAsync();
+    }
+
+    private async Task ChangeRole(int id, ChangeEventArgs e)
+    {
+        var role = e.Value?.ToString() ?? "user";
+        await AuthService.SetRoleAsync(id, role);
+        await LoadAsync();
+    }
+
+    private void GoHome() => Navigation.NavigateTo("/");
 }

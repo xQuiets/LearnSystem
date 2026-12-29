@@ -15,72 +15,66 @@
 @implements IDisposable
 
 <div class="board-page">
-    <h1 class="board-title">Прогресс по темам</h1>
+    <h1 class="board-title">Главная</h1>
 
-    @if (error != null)
-    {
-        <pre style="color:#ff4444; white-space:pre-wrap;">@error</pre>
-    }
-    <p style="color:#888; font-size:0.85rem;">DEBUG: @debug</p>
+    <div class="home-image-slot">
+        <img src="@HeroImage()" alt="@disciplineName" class="home-image" />
+    </div>
 
-    @if (string.IsNullOrEmpty(disciplineName))
+    @if (stats != null)
     {
-        <p class="board-empty">Выберите дисциплину в шапке.</p>
-    }
-    else if (rows == null)
-    {
-        <p class="board-empty">Загрузка...</p>
-    }
-    else if (!rows.Any())
-    {
-        <p class="board-empty">Нет тем.</p>
-    }
-    else
-    {
-        <div class="board-legend">
-            <span class="legend-item"><span class="legend-box empty"></span> не изучен</span>
-            <span class="legend-item"><span class="legend-box yellow"></span> 1 верный</span>
-            <span class="legend-item"><span class="legend-box green"></span> освоен</span>
-            <span class="legend-item"><span class="legend-box red"></span> ошибка</span>
-        </div>
-
-        @foreach (var row in rows)
-        {
-            <div class="topic-row">
-                <div class="topic-row-header" @onclick="() => GoTopic(row.IdTopic)">
-                    <span class="topic-row-name">@row.NameTopic</span>
-                    <span class="topic-row-stats">
-                        @row.Cells.Count(c => c.Status == "green")/@row.Cells.Count
-                    </span>
+        <div class="home-top">
+            <div class="home-card home-progress" @onclick="OpenProgress">
+                <div class="home-card-title">Прогресс изучения</div>
+                <div class="progress-ring-wrap">
+                    <svg class="progress-ring" viewBox="0 0 120 120">
+                        <circle class="ring-bg" cx="60" cy="60" r="52" />
+                        <circle class="ring-fg @RingColor(stats.ReadinessPercent)" cx="60" cy="60" r="52"
+                                style="stroke-dasharray: 327; stroke-dashoffset: @RingOffset(stats.ReadinessPercent);" />
+                    </svg>
+                    <div class="ring-text">@stats.ReadinessPercent%</div>
                 </div>
-                <div class="topic-row-cells">
-                    @foreach (var cell in row.Cells)
+                <div class="home-card-sub">@stats.Learned из @stats.Total освоено</div>
+            </div>
+
+            <div class="home-card home-stats">
+                <div class="home-card-title">Статистика</div>
+                <div class="stat-row"><span>Просмотрено</span><b>@stats.Viewed / @stats.Total</b></div>
+                <div class="stat-row"><span>Изучено</span><b>@stats.Learned</b></div>
+                <div class="stat-row"><span>Правильных</span><b class="c-green">@stats.Correct</b></div>
+                <div class="stat-row"><span>Ошибочных</span><b class="c-red">@stats.Wrong</b></div>
+                <div class="stat-row"><span>Пропущено</span><b class="c-gray">@stats.Skipped</b></div>
+            </div>
+
+            <div class="home-card home-exams">
+                <div class="home-card-title">Последние экзамены</div>
+                @if (exams == null || !exams.Any())
+                {
+                    <p class="board-empty">Экзаменов ещё нет.</p>
+                }
+                else
+                {
+                    @foreach (var e in exams)
                     {
-                        <div class="board-cell @StatusClass(cell.Status)"
-                             title="@($"Вопрос {cell.IdQuestion}: {cell.TextQuestion}")"
-                             @onclick="() => GoQuestion(row.IdTopic, cell.IdQuestion)">
+                        <div class="exam-row">
+                            <span class="exam-date">@e.ExamDate.ToString("dd.MM.yyyy HH:mm")</span>
+                            <span class="exam-res @(e.IsPassed ? "c-green" : "c-red")">@e.Correct/@e.Total (@e.Percent%)</span>
                         </div>
                     }
-                </div>
+                }
             </div>
-        }
+        </div>
     }
 </div>
 
 @code {
     private string? disciplineName;
-    private List<TopicRow>? rows;
+    private HomeStats? stats;
+    private List<ExamSummary>? exams;
     private int currentUserId;
-    private string? error;
-    private string debug = "";
 
-    private string StatusClass(string status) => status switch
-    {
-        "yellow" => "yellow",
-        "green" => "green",
-        "red" => "red",
-        _ => "empty"
-    };
+    private string RingColor(double pct) => pct < 40 ? "ring-red" : (pct < 70 ? "ring-yellow" : "ring-green");
+    private double RingOffset(double pct) => 327 - (327 * pct / 100.0);
 
     protected override async Task OnInitializedAsync()
     {
@@ -103,53 +97,34 @@
 
     private async Task LoadAsync()
     {
-        try
-        {
-            disciplineName = await DisciplineService.GetSelectedAsync();
-            rows = null;
-            debug = $"discipline={disciplineName ?? "null"}, userId={currentUserId}";
+        disciplineName = await DisciplineService.GetSelectedAsync();
+        stats = null;
+        exams = null;
 
-            if (string.IsNullOrEmpty(disciplineName))
-            {
-                debug += " → нет дисциплины";
-                return;
-            }
+        if (string.IsNullOrEmpty(disciplineName)) return;
 
-            using var context = await ContextFactory.CreateDbContextAsync();
-            var discipline = await context.Disciplines
-                .FirstOrDefaultAsync(d => d.NameDiscipline == disciplineName);
+        using var context = await ContextFactory.CreateDbContextAsync();
+        var discipline = await context.Disciplines
+            .FirstOrDefaultAsync(d => d.NameDiscipline == disciplineName);
 
-            debug += $", disciplineId={discipline?.IdDiscipline}";
+        if (discipline == null || currentUserId == 0) return;
 
-            if (discipline == null)
-            {
-                debug += " → дисциплина не найдена в БД";
-                return;
-            }
-            if (currentUserId == 0)
-            {
-                debug += " → userId=0 (не залогинен?)";
-                return;
-            }
-
-            rows = await ProgressService.GetTopicRowsAsync(currentUserId, discipline.IdDiscipline);
-            debug += $", rows={rows?.Count}";
-        }
-        catch (Exception ex)
-        {
-            error = ex.Message + "\n" + ex.StackTrace;
-        }
+        stats = await ProgressService.GetHomeStatsAsync(currentUserId, discipline.IdDiscipline);
+        exams = await ProgressService.GetExamSummariesAsync(currentUserId);
     }
 
-    private void GoTopic(int idTopic)
-    {
-        Navigation.NavigateTo($"/learning?topic={idTopic}");
-    }
-
-    private void GoQuestion(int idTopic, int idQuestion)
-    {
-        Navigation.NavigateTo($"/learning?topic={idTopic}&question={idQuestion}");
-    }
+    private void OpenProgress() => Navigation.NavigateTo("/progress");
 
     public void Dispose() => DisciplineService.OnChange -= OnDisciplineChanged;
+
+    private string HeroImage()
+    {
+        return disciplineName switch
+        {
+            "Пожарная безопасность" => "/images/fire.png",
+            "Электробезопасность" => "/images/electro.png",
+            "Основы охраны здоровья" => "/images/medicine.png",
+            _ => "/images/fire.png" // по умолчанию
+        };
+    }
 }

@@ -4,6 +4,7 @@
 @using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
 @inject ProtectedLocalStorage LocalStorage
 @inject DisciplineService DisciplineService
+@using LearnSystem.Models
 
 <header class="header-container">
     <div style="position: relative;">
@@ -22,24 +23,57 @@
     </div>
 
     <nav class="header-nav">
+        <a href="/">Главная</a>
         <a href="/learning">Обучение</a>
         <a href="/exam">Экзамен</a>
         <a href="/rules">Правила</a>
-        <a href="/settings">Настройки</a>
+        @if (isAdmin)
+        {
+            <a href="/admin">Админ-панель</a>
+        }
     </nav>
+
+    <div class="profile-menu" style="position: relative;">
+        <button class="profile-button" @onclick="ToggleProfile">
+            @ProfileLabel() ▼
+        </button>
+        @if (isProfileOpen)
+        {
+            <ul class="dropdown-menu-custom" style="right: 0; left: auto;">
+                <li><span class="dropdown-item-custom" style="cursor: default;">@currentUser?.Login</span></li>
+                <li><a class="dropdown-item-custom" @onclick="Logout">Выйти</a></li>
+            </ul>
+        }
+    </div>
 </header>
 
 @code {
     private string? SelectedDiscipline;
     private bool isMenuOpen = false;
+    private bool isProfileOpen = false;
+    private bool isAdmin = false;
+    private UserSystem? currentUser;
 
     protected override async Task OnInitializedAsync()
     {
-        var result = await LocalStorage.GetAsync<string>("SelectedDiscipline");
         SelectedDiscipline = await DisciplineService.GetSelectedAsync();
+
+        var userResult = await LocalStorage.GetAsync<UserSystem>("CurrentUser");
+        if (userResult.Success && userResult.Value != null)
+        {
+            currentUser = userResult.Value;
+            isAdmin = currentUser.Role == "admin";
+        }
+    }
+
+    private string ProfileLabel()
+    {
+        if (currentUser == null) return "Профиль";
+        return $"{currentUser.FirstName} {currentUser.LastName}";
     }
 
     private void ToggleMenu() => isMenuOpen = !isMenuOpen;
+    private void ToggleProfile() => isProfileOpen = !isProfileOpen;
 
     private async Task SelectDiscipline(string discipline)
     {
@@ -51,4 +85,11 @@
     private async Task SelectFire() => await SelectDiscipline("Пожарная безопасность");
     private async Task SelectElectro() => await SelectDiscipline("Электробезопасность");
     private async Task SelectMedicine() => await SelectDiscipline("Основы охраны здоровья");
+
+    private async Task Logout()
+    {
+        isProfileOpen = false;
+        await AuthService.LogoutAsync();
+        Navigation.NavigateTo("/login");
+    }
 }
