@@ -9,13 +9,18 @@
 @inject NavigationManager Navigation
 
 <div class="board-page">
-    <h1 class="board-title">@topicTitle</h1>
-
-    <button class="btn btn-link" @onclick="GoBack">← К темам</button>
+    <div class="board-top">
+        <h1 class="board-title">Тема @IdTopic</h1>
+        <button class="btn btn-link" @onclick="GoHome">← На главную</button>
+    </div>
 
     @if (cells == null)
     {
         <p class="board-empty">Загрузка...</p>
+    }
+    else if (!cells.Any())
+    {
+        <p class="board-empty">В теме пока нет вопросов.</p>
     }
     else
     {
@@ -34,7 +39,6 @@
     [Parameter] public int IdTopic { get; set; }
 
     private List<BoardCell>? cells;
-    private string topicTitle = "";
     private int currentUserId;
 
     private string StatusClass(string status) => status switch
@@ -52,8 +56,7 @@
             currentUserId = userResult.Value.IdUserSystem;
 
         cells = await ProgressService.GetTopicQuestionsAsync(currentUserId, IdTopic);
-        topicTitle = $"Тема {IdTopic}";
     }
 
-    private void GoBack() => Navigation.NavigateTo("/");
+    private void GoHome() => Navigation.NavigateTo("/");
 }

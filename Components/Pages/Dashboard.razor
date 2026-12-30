@@ -6,7 +6,6 @@
 @using LearnSystem.Services
 @using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
 @using Microsoft.EntityFrameworkCore
-@inject AuthService AuthService
 @inject DisciplineService DisciplineService
 @inject ProgressService ProgressService
 @inject IDbContextFactory<AppDbContext> ContextFactory
@@ -37,7 +36,7 @@
                 <div class="home-card-sub">@stats.Learned из @stats.Total освоено</div>
             </div>
 
-            <div class="home-card home-stats">
+            <div class="home-card">
                 <div class="home-card-title">Статистика</div>
                 <div class="stat-row"><span>Просмотрено</span><b>@stats.Viewed / @stats.Total</b></div>
                 <div class="stat-row"><span>Изучено</span><b>@stats.Learned</b></div>
@@ -46,7 +45,7 @@
                 <div class="stat-row"><span>Пропущено</span><b class="c-gray">@stats.Skipped</b></div>
             </div>
 
-            <div class="home-card home-exams">
+            <div class="home-card">
                 <div class="home-card-title">Последние экзамены</div>
                 @if (exams == null || !exams.Any())
                 {
@@ -74,20 +73,26 @@
     private int currentUserId;
 
     private string RingColor(double pct) => pct < 40 ? "ring-red" : (pct < 70 ? "ring-yellow" : "ring-green");
-    private double RingOffset(double pct) => 327 - (327 * pct / 100.0);
+    private double RingOffset(double pct) => 327 - 327 * pct / 100.0;
+
+    private string HeroImage() => disciplineName switch
+    {
+        "Электробезопасность" => "/images/electro.png",
+        "Основы охраны здоровья" => "/images/medicine.png",
+        _ => "/images/fire.png"
+    };
 
     protected override async Task OnInitializedAsync()
     {
         DisciplineService.OnChange += OnDisciplineChanged;
-
         var userResult = await LocalStorage.GetAsync<UserSystem>("CurrentUser");
-        if (userResult.Success && userResult.Value != null)
-            currentUserId = userResult.Value.IdUserSystem;
-
+        if (userResult.Success && userResult.Value != null) currentUserId = userResult.Value.IdUserSystem;
         await LoadAsync();
     }
 
     private void OnDisciplineChanged() => _ = LoadAndRefreshAsync();
+
+    private void OpenProgress() => Navigation.NavigateTo("/progress");
 
     private async Task LoadAndRefreshAsync()
     {
@@ -100,31 +105,15 @@
         disciplineName = await DisciplineService.GetSelectedAsync();
         stats = null;
         exams = null;
-
         if (string.IsNullOrEmpty(disciplineName)) return;
 
         using var context = await ContextFactory.CreateDbContextAsync();
-        var discipline = await context.Disciplines
-            .FirstOrDefaultAsync(d => d.NameDiscipline == disciplineName);
-
+        var discipline = await context.Disciplines.FirstOrDefaultAsync(d => d.NameDiscipline == disciplineName);
         if (discipline == null || currentUserId == 0) return;
 
         stats = await ProgressService.GetHomeStatsAsync(currentUserId, discipline.IdDiscipline);
         exams = await ProgressService.GetExamSummariesAsync(currentUserId);
     }
 
-    private void OpenProgress() => Navigation.NavigateTo("/progress");
-
     public void Dispose() => DisciplineService.OnChange -= OnDisciplineChanged;
-
-    private string HeroImage()
-    {
-        return disciplineName switch
-        {
-            "Пожарная безопасность" => "/images/fire.png",
-            "Электробезопасность" => "/images/electro.png",
-            "Основы охраны здоровья" => "/images/medicine.png",
-            _ => "/images/fire.png" // по умолчанию
-        };
-    }
 }

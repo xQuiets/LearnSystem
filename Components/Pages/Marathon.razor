@@ -1,0 +1,366 @@
+﻿@page "/marathon"
+@layout MainLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using LearnSystem.Data
+@using LearnSystem.Models
+@using LearnSystem.Services
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> ContextFactory
+@inject ProtectedLocalStorage LocalStorage
+@inject ProgressService ProgressService
+@inject DisciplineService DisciplineService
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<div class="learning-layout">
+    <div class="learning-main">
+        @if (state == MarathonState.Loading)
+        {
+            <p class="board-empty">Загрузка...</p>
+        }
+        else if (state == MarathonState.NoDiscipline)
+        {
+            <p class="board-empty">Выберите дисциплину в шапке.</p>
+        }
+        else if (state == MarathonState.NoQuestions)
+        {
+            <p class="board-empty">По выбранной дисциплине нет вопросов.</p>
+        }
+        else if (state == MarathonState.InProgress)
+        {
+            <div class="learning-card">
+                <div class="learning-question">
+                    @currentQuestion!.TextQuestion
+                </div>
+
+                <div class="learning-options">
+                    @foreach (var opt in currentOptions)
+                    {
+                        var letter = opt.OptionLetter;
+                        var cssClass = "learning-option";
+                        var isWrongSelected = wrongLetters.Contains(letter);
+                        var isCorrectSelected = isCorrectAnswered && letter == currentQuestion.CorrectOption;
+
+                        if (isCorrectSelected)
+                        {
+                            cssClass += " correct";
+                            if (letter == selectedOption) cssClass += " correct-blink";
+                        }
+                        else if (isWrongSelected)
+                        {
+                            cssClass += " wrong";
+                            if (letter == selectedOption) cssClass += " wrong-blink";
+                        }
+
+                        <button class="@cssClass"
+                                @onclick="() => SelectOption(letter)"
+                                disabled="@(isCorrectAnswered || isWrongSelected)">
+                            @letter. @opt.TextOption
+                        </button>
+                    }
+                </div>
+
+                @if (showExplanation)
+                {
+                    <div class="learning-feedback @(isCorrectAnswered ? "feedback-correct" : "feedback-wrong")">
+                        @if (isCorrectAnswered)
+                        {
+                            <div>Верно</div>
+                        }
+                        else
+                        {
+                            <div>Неверно. Попробуйте другой вариант.</div>
+                        }
+                        <div class="learning-explanation">
+                            @currentQuestion.Explanation
+                        </div>
+                    </div>
+                }
+
+                <div class="learning-buttons">
+                    <button class="btn btn-link" @onclick="PreviousQuestion" disabled="@(currentIndex == 0)">Назад</button>
+                    <button class="btn btn-success" @onclick="NextQuestion">
+                        @(currentIndex < questions.Count - 1 ? "Следующий" : "Завершить")
+                    </button>
+                </div>
+            </div>
+        }
+        else if (state == MarathonState.Finished)
+        {
+            <div class="learning-card exam-result">
+                <h1>Марафон завершён</h1>
+                <p class="exam-score">@correctCount из @questions.Count</p>
+                <p>Процент: @percent%</p>
+                <button class="btn btn-success" @onclick="GoHome">На главную</button>
+            </div>
+        }
+    </div>
+
+    <div class="learning-side">
+        <div class="side-item">
+            <div class="side-label">Тема</div>
+            <div class="side-value">@topicName</div>
+        </div>
+
+        <div class="side-item">
+            <div class="side-label">Вопрос</div>
+            <div class="side-value">@(currentIndex + 1) из @questions.Count</div>
+        </div>
+
+        <div class="side-item">
+            <div class="side-label">Статус вопроса</div>
+            <div class="status-box @StatusBoxClass()"></div>
+            <div class="side-value">@StatusLabel()</div>
+        </div>
+
+        <div class="side-bottom">
+            <button class="stop-button" @onclick="GoHome">СТОП</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private enum MarathonState { Loading, NoDiscipline, NoQuestions, InProgress, Finished }
+
+    private MarathonState state = MarathonState.Loading;
+    private List<Question> questions = new();
+    private List<Option> currentOptions = new();
+    private int currentIndex = 0;
+    private Question? currentQuestion;
+    private string? selectedOption;
+    private bool answered = false;
+    private bool isCorrectAnswered = false;
+    private bool showExplanation = false;
+    private HashSet<string> wrongLetters = new();
+    private int currentUserId;
+    private string topicName = "";
+    private int correctCount = 0;
+    private int percent = 0;
+    private string currentStatus = "new";
+    private System.Threading.Timer? autoNextTimer;
+
+    private Dictionary<int, string> questionStatuses = new();
+    private Dictionary<int, QuestionState> sessionState = new();
+
+    private class QuestionState
+    {
+        public HashSet<string> WrongLetters { get; set; } = new();
+        public bool IsCorrectAnswered { get; set; }
+        public bool Answered { get; set; }
+        public string? SelectedOption { get; set; }
+        public bool ShowExplanation { get; set; }
+        public string Status { get; set; } = "new";
+    }
+
+    private string StatusBoxClass() => currentStatus switch
+    {
+        "green" => "status-green",
+        "yellow" => "status-yellow",
+        "red" => "status-red",
+        _ => "status-new"
+    };
+
+    private string StatusLabel() => currentStatus switch
+    {
+        "green" => "Освоен",
+        "yellow" => "1 верный",
+        "red" => "Ошибка",
+        _ => "Не изучен"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var userResult = await LocalStorage.GetAsync<UserSystem>("CurrentUser");
+        if (userResult.Success && userResult.Value != null)
+            currentUserId = userResult.Value.IdUserSystem;
+
+        if (currentUserId == 0)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        var disciplineName = await DisciplineService.GetSelectedAsync();
+        if (string.IsNullOrEmpty(disciplineName))
+        {
+            state = MarathonState.NoDiscipline;
+            return;
+        }
+
+        using var context = await ContextFactory.CreateDbContextAsync();
+        var discipline = await context.Disciplines
+            .FirstOrDefaultAsync(d => d.NameDiscipline == disciplineName);
+
+        if (discipline == null)
+        {
+            state = MarathonState.NoDiscipline;
+            return;
+        }
+
+        questions = await context.Questions
+    .Include(q => q.Options)
+    .Include(q => q.IdTopicNavigation)
+    .Where(q => q.IdTopicNavigation.IdDiscipline == discipline.IdDiscipline)
+    .ToListAsync();
+
+        var rnd = new Random();
+        questions = questions.OrderBy(_ => rnd.Next()).ToList();
+
+        if (!questions.Any())
+        {
+            state = MarathonState.NoQuestions;
+            return;
+        }
+
+        var ids = questions.Select(q => q.IdQuestion).ToList();
+        var progress = await context.UserProgresses
+            .Where(p => p.IdUserSystem == currentUserId && ids.Contains(p.IdQuestion))
+            .ToListAsync();
+
+        questionStatuses = progress.ToDictionary(p => p.IdQuestion, p => p.QuestionStatus);
+
+        state = MarathonState.InProgress;
+        LoadCurrent();
+    }
+
+    private void LoadCurrent()
+    {
+        autoNextTimer?.Dispose();
+        autoNextTimer = null;
+
+        currentQuestion = questions[currentIndex];
+        currentOptions = currentQuestion.Options.OrderBy(o => o.OptionLetter).ToList();
+        topicName = currentQuestion.IdTopicNavigation?.NameTopic ?? "";
+
+        selectedOption = null;
+        answered = false;
+        isCorrectAnswered = false;
+        showExplanation = false;
+        wrongLetters = new HashSet<string>();
+
+        currentStatus = questionStatuses.TryGetValue(currentQuestion.IdQuestion, out var dbStatus) ? dbStatus : "new";
+
+        if (sessionState.TryGetValue(currentQuestion.IdQuestion, out var st))
+        {
+            wrongLetters = new HashSet<string>(st.WrongLetters);
+            isCorrectAnswered = st.IsCorrectAnswered;
+            answered = st.Answered;
+            selectedOption = st.SelectedOption;
+            showExplanation = st.ShowExplanation;
+            currentStatus = st.Status;
+        }
+    }
+
+    private async Task SelectOption(string letter)
+    {
+        if (isCorrectAnswered) return;
+        if (wrongLetters.Contains(letter)) return;
+
+        bool isCorrect = letter == currentQuestion!.CorrectOption;
+
+        if (isCorrect)
+        {
+            selectedOption = letter;
+            answered = true;
+            showExplanation = true;
+            isCorrectAnswered = true;
+
+            // считаем верным только если вопрос ещё не был верно отвечен в этой сессии
+            if (!(sessionState.TryGetValue(currentQuestion.IdQuestion, out var prevState) && prevState.IsCorrectAnswered))
+                correctCount++;
+
+            currentStatus = "green";
+            StartAutoNext();
+        }
+        else
+        {
+            wrongLetters.Add(letter);
+            selectedOption = letter;
+            answered = true;
+            showExplanation = true;
+            currentStatus = "red";
+        }
+
+        if (currentUserId != 0)
+        {
+            await ProgressService.UpdateProgressAsync(currentUserId, currentQuestion.IdQuestion, isCorrect);
+
+            var prev = questionStatuses.TryGetValue(currentQuestion.IdQuestion, out var s) ? s : "new";
+            if (!isCorrect)
+                questionStatuses[currentQuestion.IdQuestion] = "red";
+            else if (prev is "new" or "red")
+                questionStatuses[currentQuestion.IdQuestion] = "yellow";
+            else if (prev == "yellow")
+                questionStatuses[currentQuestion.IdQuestion] = "green";
+
+            currentStatus = questionStatuses[currentQuestion.IdQuestion];
+        }
+
+        sessionState[currentQuestion.IdQuestion] = new QuestionState
+            {
+                WrongLetters = new HashSet<string>(wrongLetters),
+                IsCorrectAnswered = isCorrectAnswered,
+                Answered = answered,
+                SelectedOption = selectedOption,
+                ShowExplanation = showExplanation,
+                Status = currentStatus
+            };
+    }
+
+    private void StartAutoNext()
+    {
+        autoNextTimer?.Dispose();
+        autoNextTimer = new System.Threading.Timer(_ =>
+        {
+            InvokeAsync(() =>
+            {
+                if (isCorrectAnswered)
+                {
+                    NextQuestion();
+                    StateHasChanged();
+                }
+            });
+        }, null, 5000, System.Threading.Timeout.Infinite);
+    }
+
+    private void NextQuestion()
+    {
+        autoNextTimer?.Dispose();
+        autoNextTimer = null;
+
+        if (currentIndex < questions.Count - 1)
+        {
+            currentIndex++;
+            LoadCurrent();
+            StateHasChanged();
+        }
+        else
+        {
+            Finish();
+            StateHasChanged();
+        }
+    }
+
+    private void PreviousQuestion()
+    {
+        if (currentIndex > 0)
+        {
+            currentIndex--;
+            LoadCurrent();
+        }
+    }
+
+    private void Finish()
+    {
+        percent = questions.Count == 0 ? 0 : (int)Math.Round(100.0 * correctCount / questions.Count);
+        state = MarathonState.Finished;
+    }
+
+    private void GoHome() => Navigation.NavigateTo("/");
+
+    public void Dispose()
+    {
+        autoNextTimer?.Dispose();
+    }
+}

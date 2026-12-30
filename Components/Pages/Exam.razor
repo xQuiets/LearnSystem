@@ -39,9 +39,12 @@
                     {
                         var letter = opt.OptionLetter;
                         var isSelected = selectedOption == letter;
+                        var isAnswered = answers.ContainsKey(currentQuestion!.IdQuestion);
                         var cssClass = "learning-option" + (isSelected ? " selected" : "");
 
-                        <button class="@cssClass" @onclick="() => SelectOption(letter)">
+                        <button class="@cssClass"
+                                @onclick="() => SelectOption(letter)"
+                                disabled="@isAnswered">
                             @letter. @opt.TextOption
                         </button>
                     }
@@ -61,9 +64,12 @@
                 <h1>@(isPassed ? "Экзамен сдан" : "Экзамен не сдан")</h1>
                 <p class="exam-score">@correctCount из @questions.Count</p>
                 <p>Проходной балл: @PassPercent%</p>
-                <button class="btn btn-success" @onclick="GoHome">На главную</button>
+                <button class="btn btn-success" @onclick="LeaveResult">
+                    @(exitAfterResult ? "Выйти" : "На главную")
+                </button>
             </div>
         }
+        
     </div>
 
     <div class="learning-side">
@@ -87,11 +93,6 @@
                 </svg>
                 <div class="timer-text">@FormatTime(timeLeft)</div>
             </div>
-        </div>
-
-        <div class="side-item">
-            <div class="side-label">Правильных</div>
-            <div class="side-value">@correctCount</div>
         </div>
 
         <div class="side-bottom">
@@ -136,6 +137,8 @@
     private int percent = 0;
     private bool isPassed = false;
     private string topicName = "";
+    private bool exitAfterResult = false;
+    private string? exitTarget = null;
 
     private bool showExitConfirm = false;
     private string? pendingNavigation = null;
@@ -209,7 +212,7 @@
         currentQuestion = questions[currentIndex];
         currentOptions = currentQuestion.Options.OrderBy(o => o.OptionLetter).ToList();
         topicName = currentQuestion.IdTopicNavigation?.NameTopic ?? "";
-        selectedOption = null;
+        selectedOption = answers.TryGetValue(currentQuestion.IdQuestion, out var a) ? a : null;
     }
 
     private void StartTimer()
@@ -232,9 +235,11 @@
 
     private async Task SelectOption(string letter)
     {
+        if (answers.ContainsKey(currentQuestion!.IdQuestion)) return; // уже отвечено
+
         if (selectedOption == letter)
         {
-            answers[currentQuestion!.IdQuestion] = letter;
+            answers[currentQuestion.IdQuestion] = letter;
             await ProgressService.UpdateProgressAsync(currentUserId, currentQuestion.IdQuestion, letter == currentQuestion.CorrectOption);
 
             if (currentIndex < questions.Count - 1)
@@ -243,6 +248,10 @@
                 LoadCurrent();
                 StateHasChanged();
             }
+            else
+            {
+                await FinishExam();
+            }
             return;
         }
 
@@ -250,8 +259,14 @@
         StateHasChanged();
     }
 
-    private void NextQuestion()
+    private async Task NextQuestion()
     {
+        if (currentQuestion != null && selectedOption != null && !answers.ContainsKey(currentQuestion.IdQuestion))
+        {
+            answers[currentQuestion.IdQuestion] = selectedOption;
+            await ProgressService.UpdateProgressAsync(currentUserId, currentQuestion.IdQuestion, selectedOption == currentQuestion.CorrectOption);
+        }
+
         if (currentIndex < questions.Count - 1)
         {
             currentIndex++;
@@ -259,7 +274,7 @@
         }
         else
         {
-            _ = FinishExam();
+            await FinishExam();
         }
     }
 
@@ -288,9 +303,11 @@
     private async Task ConfirmExit()
     {
         showExitConfirm = false;
+        exitAfterResult = true;
+        exitTarget = pendingNavigation ?? "/";
         isPassed = false;
         await FinishExam(saveResult: true);
-        Navigation.NavigateTo(pendingNavigation ?? "/");
+        // не уходим — показываем экран результата
     }
 
     private async Task FinishExam(bool saveResult = true)
@@ -330,6 +347,11 @@
 
         percent = (int)Math.Round(100.0 * correctCount / questions.Count);
         isPassed = percent >= PassPercent;
+    }
+
+    private void LeaveResult()
+    {
+        Navigation.NavigateTo(exitAfterResult ? (exitTarget ?? "/") : "/");
     }
 
     private string FormatTime(int sec) => $"{sec / 60:00}:{sec % 60:00}";

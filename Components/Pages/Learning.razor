@@ -133,6 +133,38 @@
             <div class="side-value">@StatusLabel()</div>
         </div>
 
+        <div class="side-item">
+            <div class="side-label">Фильтры</div>
+            <button class="filters-toggle-side" @onclick="() => showFilters = !showFilters">
+                @(showFilters ? "Скрыть ▲" : "Показать ▼")
+            </button>
+        </div>
+
+        @if (showFilters)
+        {
+            <div class="side-item">
+                <div class="side-label">Темы</div>
+                @foreach (var t in topics)
+                {
+                    <label class="filters-check">
+                        <input type="checkbox"
+                               checked="@selectedTopics.Contains(t.IdTopic)"
+                               @onchange="e => ToggleTopic(t.IdTopic, e)" />
+                        @t.NameTopic
+                    </label>
+                }
+            </div>
+
+            <div class="side-item">
+                <div class="side-label">Сортировка</div>
+                <select class="form-control" @bind="sortMode" @bind:after="ApplyFilters">
+                    <option value="random">Наугад</option>
+                    <option value="red-yellow-green">Красные → зелёные</option>
+                    <option value="green-yellow-red">Зелёные → красные</option>
+                </select>
+            </div>
+        }
+
         <div class="side-bottom">
             <button class="stop-button" @onclick="Stop">СТОП</button>
         </div>
@@ -154,6 +186,19 @@
 }
 
 @code {
+    private Dictionary<int, QuestionState> sessionState = new();
+
+    private class QuestionState
+    {
+        public HashSet<string> WrongLetters { get; set; } = new();
+        public bool IsCorrectAnswered { get; set; }
+        public bool Answered { get; set; }
+        public string? SelectedOption { get; set; }
+        public bool ShowExplanation { get; set; }
+        public bool ShowHint { get; set; }
+        public int Errors { get; set; }
+    }
+
     [Parameter, SupplyParameterFromQuery(Name = "topic")]
     public int? TopicId { get; set; }
 
@@ -180,6 +225,7 @@
     private List<Question> allQuestions = new();
     private Dictionary<int, string> questionStatuses = new();
     private int currentTopicId;
+    private System.Threading.Timer? autoNextTimer;
 
     private bool showExitConfirm = false;
     private string? pendingNavigation = null;
@@ -192,6 +238,11 @@
     private double timerOffset => 283 - (283 * timeLeft / maxTime);
 
     private string currentStatus = "new";
+
+    private HashSet<int> selectedTopics = new();
+    private string sortMode = "random";
+    private bool showFilters = false;
+    private List<LearnSystem.Models.Topic> topics = new();
 
     private string StatusBoxClass() => currentStatus switch
     {
@@ -243,27 +294,24 @@
         var discipline = await context.Disciplines
             .FirstOrDefaultAsync(d => d.NameDiscipline == disciplineName);
 
+        if (discipline != null)
+        {
+            topics = await context.Topics
+                .Where(t => t.IdDiscipline == discipline.IdDiscipline)
+                .OrderBy(t => t.IdTopic)
+                .ToListAsync();
+
+            selectedTopics = topics.Select(t => t.IdTopic).ToHashSet();
+        }
+
+        await LoadAllQuestionsAsync();
+
         if (TopicId.HasValue)
         {
-            questions = await context.Questions
-                .Include(q => q.Options)
-                .Include(q => q.IdTopicNavigation)
-                .Where(q => q.IdTopic == TopicId.Value)
-                .OrderBy(q => q.IdQuestion)
-                .ToListAsync();
+            selectedTopics = new HashSet<int> { TopicId.Value };
         }
-        else if (discipline != null)
-        {
-            var baseQuery = context.Questions
-                .Include(q => q.Options)
-                .Include(q => q.IdTopicNavigation)
-                .Where(q => q.IdTopicNavigation.IdDiscipline == discipline.IdDiscipline)
-                .OrderBy(q => q.IdQuestion);
 
-            questions = StartQuestionId.HasValue
-                ? await baseQuery.ToListAsync()
-                : await baseQuery.Take(20).ToListAsync();
-        }
+        await LoadQuestionsByFilterAsync();
 
         if (StartQuestionId.HasValue && questions.Any())
         {
@@ -273,13 +321,7 @@
 
         if (questions.Any())
         {
-            currentQuestion = questions[currentIndex];
-            currentTopicId = currentQuestion.IdTopic;
-            currentOptions = currentQuestion.Options.OrderBy(o => o.OptionLetter).ToList();
-            topicName = currentQuestion.IdTopicNavigation?.NameTopic ?? "";
-            await LoadAllQuestionsAsync();
-            currentStatus = questionStatuses.TryGetValue(currentQuestion.IdQuestion, out var st) ? st : "new";
-            StartTimer();
+            LoadCurrent();
         }
     }
 
@@ -306,6 +348,63 @@
             .ToListAsync();
 
         questionStatuses = progress.ToDictionary(p => p.IdQuestion, p => p.QuestionStatus);
+    }
+
+    private async Task LoadQuestionsByFilterAsync()
+    {
+        using var context = await ContextFactory.CreateDbContextAsync();
+        var ids = selectedTopics.ToList();
+
+        var query = context.Questions
+            .Include(q => q.Options)
+            .Include(q => q.IdTopicNavigation)
+            .Where(q => ids.Contains(q.IdTopic));
+
+        var list = await query.ToListAsync();
+
+        if (sortMode == "random")
+        {
+            var rnd = new Random();
+            list = list.OrderBy(_ => rnd.Next()).ToList();
+        }
+        else
+        {
+            var qids = list.Select(q => q.IdQuestion).ToList();
+            var progress = await context.UserProgresses
+                .Where(p => p.IdUserSystem == currentUserId && qids.Contains(p.IdQuestion))
+                .ToDictionaryAsync(p => p.IdQuestion, p => p.QuestionStatus);
+
+            int Rank(string s) => s switch { "red" => 0, "yellow" => 1, "green" => 2, _ => 3 };
+
+            if (sortMode == "red-yellow-green")
+                list = list.OrderBy(q => Rank(progress.TryGetValue(q.IdQuestion, out var s) ? s : "new")).ToList();
+            else
+                list = list.OrderByDescending(q => Rank(progress.TryGetValue(q.IdQuestion, out var s) ? s : "new")).ToList();
+        }
+
+        questions = list;
+        currentIndex = 0;
+        sessionState.Clear();
+    }
+
+    private async Task ToggleTopic(int idTopic, ChangeEventArgs e)
+    {
+        if (e.Value is bool b && b)
+            selectedTopics.Add(idTopic);
+        else
+            selectedTopics.Remove(idTopic);
+
+        await ApplyFilters();
+    }
+
+    private async Task ApplyFilters()
+    {
+        await LoadQuestionsByFilterAsync();
+        if (questions.Any())
+            LoadCurrent();
+        else
+            currentQuestion = null;
+        await InvokeAsync(StateHasChanged);
     }
 
     private void StartTimer()
@@ -336,6 +435,7 @@
             showExplanation = true;
             isCorrectAnswered = true;
             timer?.Dispose();
+            StartAutoNext();
         }
         else
         {
@@ -360,12 +460,26 @@
 
             currentStatus = questionStatuses[currentQuestion.IdQuestion];
         }
+
+        sessionState[currentQuestion!.IdQuestion] = new QuestionState
+            {
+                WrongLetters = new HashSet<string>(wrongLetters),
+                IsCorrectAnswered = isCorrectAnswered,
+                Answered = answered,
+                SelectedOption = selectedOption,
+                ShowExplanation = showExplanation,
+                ShowHint = showHint,
+                Errors = errorsOnQuestion
+            };
     }
 
     private void ShowHint() => showHint = true;
 
     private void NextQuestion()
     {
+        autoNextTimer?.Dispose();
+        autoNextTimer = null;
+
         if (currentIndex < questions.Count - 1)
         {
             currentIndex++;
@@ -389,25 +503,52 @@
 
     private void LoadCurrent()
     {
+        autoNextTimer?.Dispose();
+        autoNextTimer = null;
         currentQuestion = questions[currentIndex];
         currentTopicId = currentQuestion.IdTopic;
         currentOptions = currentQuestion.Options.OrderBy(o => o.OptionLetter).ToList();
         topicName = currentQuestion.IdTopicNavigation?.NameTopic ?? "";
+        errorsOnQuestion = 0;
+        wrongLetters = new HashSet<string>();
+        showExplanation = false;
+        showHint = false;
         selectedOption = null;
         answered = false;
         isCorrectAnswered = false;
-        showExplanation = false;
-        showHint = false;
-        errorsOnQuestion = 0;
-        wrongLetters = new HashSet<string>();
-        currentStatus = questionStatuses.TryGetValue(currentQuestion.IdQuestion, out var st) ? st : "new";
+
+        if (sessionState.TryGetValue(currentQuestion.IdQuestion, out var st))
+        {
+            wrongLetters = new HashSet<string>(st.WrongLetters);
+            isCorrectAnswered = st.IsCorrectAnswered;
+            answered = st.Answered;
+            selectedOption = st.SelectedOption;
+            showExplanation = st.ShowExplanation;
+            showHint = st.ShowHint;
+            errorsOnQuestion = st.Errors;
+        }
+
+        currentStatus = questionStatuses.TryGetValue(currentQuestion.IdQuestion, out var s) ? s : "new";
         StartTimer();
+    }
+
+    private void StartAutoNext()
+    {
+        autoNextTimer?.Dispose();
+        autoNextTimer = new System.Threading.Timer(_ =>
+        {
+            InvokeAsync(() =>
+            {
+                if (isCorrectAnswered)
+                    NextQuestion();
+            });
+        }, null, 5000, System.Threading.Timeout.Infinite);
     }
 
     private void GoToQuestion(int idQuestion)
     {
         var topicId = allQuestions.FirstOrDefault(q => q.IdQuestion == idQuestion)?.IdTopic ?? currentTopicId;
-        exitAllowed = true; // не перехватывать переход и не засчитывать неверным
+        exitAllowed = true;
         Navigation.NavigateTo($"/learning?topic={topicId}&question={idQuestion}", forceLoad: true);
     }
 
@@ -440,6 +581,7 @@
     public void Dispose()
     {
         timer?.Dispose();
+        autoNextTimer?.Dispose();
         _locationHandler?.Dispose();
     }
 }
